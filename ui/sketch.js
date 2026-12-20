@@ -1,3 +1,4 @@
+import { createAgent, commands } from './agent.js'
 import sample from '../examples/panel.drawing'
 import {
   format,
@@ -27,6 +28,9 @@ const tools = {
 
 export function createSketch({ active, icons, notify, save, engine }) {
   const surface = $('sketch')
+  let preview = null,
+    revision = 0,
+    beforeView
   let doc = sample.entities,
     selected = 5,
     layer = 0,
@@ -63,6 +67,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
     return { doc, selected }
   }
   function sync(numericOnly = false) {
+    revision++
     try {
       localStorage.setItem(cache, content())
       saved = '已自动保存'
@@ -73,6 +78,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
     refresh(numericOnly)
   }
   function change(list, next = -1, numericOnly = false) {
+    if (preview) return false
     try {
       readDoc({ format, entities: list }, engine)
       undo.push(snapshot())
@@ -89,6 +95,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
     }
   }
   function history(from, to) {
+    if (preview) return
     cancel()
     if (!from.length) return
     to.push(snapshot())
@@ -98,19 +105,36 @@ export function createSketch({ active, icons, notify, save, engine }) {
     if (selected >= 0 && hidden.has(doc[selected].layer)) selected = -1
     sync()
   }
+  function protect() {
+    return layers.reduce((mask, _, i) => (blocked(i) ? mask | (1 << i) : mask), 0)
+  }
+  function edit(command, next = -1, numeric = false) {
+    if (preview) return
+    try {
+      const [delta] = commands(engine, doc, protect(), {
+        format: 'drawing.plan/1',
+        title: '编辑',
+        steps: [{ label: '编辑', command }],
+      })
+      const list = doc.slice()
+      list.splice(delta.index, delta.remove, ...(delta.insert ? [delta.insert] : []))
+      return change(list, next, numeric)
+    } catch (e) {
+      notify(e.message)
+      refresh()
+    }
+  }
   function replace(e) {
-    const list = doc.slice()
-    list[selected] = e
-    return change(list, selected, doc[selected].layer === e.layer)
+    return edit({ op: 'replace', index: selected, entity: e }, selected, doc[selected].layer === e.layer)
   }
   function canEdit() {
-    return selected >= 0 && !blocked(doc[selected].layer)
+    return !preview && selected >= 0 && !blocked(doc[selected].layer)
   }
   function remove() {
-    if (canEdit()) change(doc.filter((_, i) => i !== selected))
+    if (canEdit()) edit({ op: 'remove', index: selected })
   }
   function duplicate() {
-    if (canEdit()) change([...doc, shift(doc[selected], step * 2, -step * 2)], doc.length)
+    if (canEdit()) edit({ op: 'add', entity: shift(doc[selected], step * 2, -step * 2) }, doc.length)
   }
   function choose(i) {
     cancel()
@@ -119,7 +143,58 @@ export function createSketch({ active, icons, notify, save, engine }) {
     $('left').classList.remove('open')
     refresh()
   }
+  function rowHtml(e, i, focus) {
+    return (
+      '<button data-id="' +
+      i +
+      '" class="objectRow ' +
+      (focus === i ? 'active' : '') +
+      '" ' +
+      (hidden.has(e.layer) ? 'disabled' : '') +
+      '><span style="color:' +
+      colors[e.layer] +
+      '">' +
+      icon(symbols[e.kind]) +
+      '</span>' +
+      names[e.kind] +
+      ' ' +
+      String(i + 1).padStart(2, '0') +
+      '<small>' +
+      layers[e.layer] +
+      '</small></button>'
+    )
+  }
+  function patchTree(view) {
+    const items = $('objects')
+    const d = view.delta
+    items.querySelector('.active')?.classList.remove('active')
+    if (d) {
+      if (view.action === 'clear') items.replaceChildren()
+      else if (d.insert) {
+        const html = rowHtml(d.insert, d.index, view.focus)
+        if (d.remove) items.children[d.index].outerHTML = html
+        else items.insertAdjacentHTML('beforeend', html)
+        icons()
+      } else {
+        items.children[d.index].remove()
+        for (let i = d.index; i < items.children.length; i++) {
+          const row = items.children[i]
+          row.dataset.id = i
+          row.childNodes[1].textContent = names[view.doc[i].kind] + ' ' + String(i + 1).padStart(2, '0')
+        }
+      }
+      items.previousElementSibling.querySelector('small').textContent = view.doc.length
+    }
+    if (view.focus >= 0) {
+      const row = items.children[view.focus]
+      row.classList.add('active')
+      items.scrollTop = Math.max(0, row.offsetTop - items.offsetTop - items.clientHeight * 0.5)
+    }
+  }
   function panel() {
+    if (preview) return
+    const shown = doc
+    const focus = selected
     const list = $('objects'),
       scroll = list?.scrollTop || 0
     $('sketchTree').innerHTML =
@@ -151,7 +226,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
         )
         .join('') +
       '</section><div class="panelTitle">图元 <small>' +
-      doc.length +
+      shown.length +
       '</small></div><section id="objects"></section>'
     ;[...$('layers').children].forEach((row, i) => {
       row.children[0].onclick = () => {
@@ -176,28 +251,8 @@ export function createSketch({ active, icons, notify, save, engine }) {
     })
     const objects = $('objects')
     objects.innerHTML =
-      doc
-        .map(
-          (e, i) =>
-            '<button data-id="' +
-            i +
-            '" class="objectRow ' +
-            (selected === i ? 'active' : '') +
-            '" ' +
-            (hidden.has(e.layer) ? 'disabled' : '') +
-            '><span style="color:' +
-            colors[e.layer] +
-            '">' +
-            icon(symbols[e.kind]) +
-            '</span>' +
-            names[e.kind] +
-            ' ' +
-            String(i + 1).padStart(2, '0') +
-            '<small>' +
-            layers[e.layer] +
-            '</small></button>',
-        )
-        .join('') || '<p class="sk-note">选择绘图工具，在画布上指定两点。</p>'
+      shown.map((e, i) => rowHtml(e, i, focus)).join('') ||
+      (preview ? '' : '<p class="sk-note">选择绘图工具，在画布上指定两点。</p>')
     objects.onclick = (e) => {
       const b = e.target.closest('button')
       if (b) choose(+b.dataset.id)
@@ -334,7 +389,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
       })
   }
   function fit() {
-    const b = bounds(doc.filter((e) => !hidden.has(e.layer)))
+    const b = bounds((preview?.frame ?? doc).filter((e) => !hidden.has(e.layer)))
     center = Number.isFinite(b.l) ? [(b.r + b.l) / 2, (b.t + b.b) / 2] : [0, 0]
     baseScale = Math.max(
       0.0001,
@@ -417,8 +472,14 @@ export function createSketch({ active, icons, notify, save, engine }) {
       '" fill="white"/>'
     function shape(e, i, ghost = false) {
       if (hidden.has(e.layer)) return
-      const sel = (i === selected && tool === 'select') || ghost
-      const color = sel ? '#0677e8' : colors[e.layer]
+      const sel = preview ? i === preview.focus : (i === selected && tool === 'select') || ghost
+      const color = sel
+        ? preview
+          ? preview.action === 'replace'
+            ? '#bd620d'
+            : '#00875f'
+          : '#0677e8'
+        : colors[e.layer]
       const g = geometry(e)
       svg +=
         '<' +
@@ -432,7 +493,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
         '" ' +
         (e.layer === 2 || ghost ? 'stroke-dasharray="7 4"' : '') +
         '/>'
-      if (i >= 0)
+      if (!preview && i >= 0)
         svg +=
           '<' +
           g +
@@ -441,26 +502,27 @@ export function createSketch({ active, icons, notify, save, engine }) {
           '" vector-effect="non-scaling-stroke" pointer-events="stroke" stroke="transparent" stroke-width="13" fill="none"/>'
       if (sel) {
         const handles = anchors(e)
-        handles.forEach(([x, y], k) => {
-          const center = e.kind === 'circle' ? k === 0 : k === handles.length - 1
-          const cursor = center ? 'move' : 'crosshair'
-          overlay += mark(x, y, color)
-          if (!ghost && canEdit())
-            overlay +=
-              '<circle data-idx="' +
-              i +
-              '" data-grip="' +
-              (center ? 'move' : k) +
-              '" cx="' +
-              x +
-              '" cy="' +
-              y +
-              '" r="' +
-              6 / scale +
-              '" fill="transparent" pointer-events="all" cursor="' +
-              cursor +
-              '"/>'
-        })
+        if (!preview)
+          handles.forEach(([x, y], k) => {
+            const center = e.kind === 'circle' ? k === 0 : k === handles.length - 1
+            const cursor = center ? 'move' : 'crosshair'
+            overlay += mark(x, y, color)
+            if (!ghost && canEdit())
+              overlay +=
+                '<circle data-idx="' +
+                i +
+                '" data-grip="' +
+                (center ? 'move' : k) +
+                '" cx="' +
+                x +
+                '" cy="' +
+                y +
+                '" r="' +
+                6 / scale +
+                '" fill="transparent" pointer-events="all" cursor="' +
+                cursor +
+                '"/>'
+          })
         const b = bounds([e])
         const px = ox + ((b.r + b.l) / 2) * scale,
           py = oy - b.t * scale - 16
@@ -476,7 +538,19 @@ export function createSketch({ active, icons, notify, save, engine }) {
           ' mm</text>'
       }
     }
-    doc.forEach((e, i) => shape(drag?.index === i && drag.preview ? drag.preview : e, i))
+    if (preview) {
+      preview.doc.forEach((e, i) => shape(e, i))
+      if (preview.old || preview.dropping)
+        overlay +=
+          '<' +
+          geometry(preview.old || preview.dropping) +
+          ' data-old="true" vector-effect="non-scaling-stroke" stroke="#da5353" stroke-width="1.8" stroke-dasharray="6 5" fill="none"/>'
+      if (preview.next)
+        overlay +=
+          '<' +
+          geometry(preview.next) +
+          ' data-next="true" vector-effect="non-scaling-stroke" stroke="#3478d6" stroke-width="1.6" stroke-dasharray="5 5" fill="none"/>'
+    } else doc.forEach((e, i) => shape(drag?.index === i && drag.preview ? drag.preview : e, i))
     if (start) {
       overlay += mark(...start, '#007c71')
       if (hover) shape(make(tool, layer, start, hover), -1, true)
@@ -530,7 +604,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
     )
       return
     start = null
-    change([...doc, e], doc.length)
+    edit({ op: 'add', entity: e }, doc.length)
   }
   surface.oncontextmenu = (e) => e.preventDefault()
   surface.onpointerdown = (e) => {
@@ -541,7 +615,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
     surface.setPointerCapture(e.pointerId)
     const x = e.clientX,
       y = e.clientY
-    if (tool === 'pan' || e.button !== 0) {
+    if (preview || tool === 'pan' || e.button !== 0) {
       drag = { x, y, pan: true, origin: center }
       return
     }
@@ -617,6 +691,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
     }
   }
   function enter() {
+    if (visible() && preview) return
     if (!visible()) document.body.classList.add('editing')
     $('scene').hidden = true
     $('sheet').hidden = true
@@ -629,18 +704,25 @@ export function createSketch({ active, icons, notify, save, engine }) {
     $('hint').textContent = tools[tool]
     $('left').classList.remove('open')
     $('right').classList.remove('open')
-    setTool('select')
-    refresh()
+    setTool(preview ? 'pan' : 'select')
+    if (preview) {
+      agent.show()
+      active('grid', grid)
+      lockUI(true)
+    } else refresh()
     if (first) fit()
     first = false
   }
   function leave() {
+    agent.leave()
+    lockUI(false)
     cancel()
     document.body.classList.remove('editing')
     $('export').removeAttribute('title')
     active('sketchTab', false)
   }
   function load(list) {
+    if (preview) return
     cancel()
     hidden.clear()
     locked.clear()
@@ -651,6 +733,12 @@ export function createSketch({ active, icons, notify, save, engine }) {
   }
   function key(e) {
     const k = e.key.toLowerCase()
+    if (preview) {
+      if (k === 'f') return false
+      if (k === 'escape') agent.pause()
+      if ((e.ctrlKey || e.metaKey) && ['z', 's', 'y', 'd'].includes(k)) e.preventDefault()
+      return true
+    }
     if (e.ctrlKey || e.metaKey) {
       if (k !== 'd') return false
       if (drag) {
@@ -709,7 +797,83 @@ export function createSketch({ active, icons, notify, save, engine }) {
       notify(e.message)
     }
   }
+  function lockUI(on) {
+    for (const id of [
+      'save',
+      'export',
+      'snap',
+      'reset',
+      'blank',
+      'duplicate',
+      'remove',
+      'undo',
+      'redo',
+      'attrBtn',
+    ])
+      $(id).disabled = on
+    $('sketchTree').inert = on
+    $('tools').inert = on
+    $('load').disabled = !!preview
+    document.body.classList.toggle('previewing', on)
+    if (on) {
+      $('hint').textContent = '预览副本 · 拖动画布平移 · 滚轮缩放 · Esc 暂停'
+      $('saved').textContent = '未应用'
+    }
+  }
+  // Keep the editable tree and its handlers intact while previewing a separate list.
+  function previewRows(view) {
+    const items = $('objects')
+    items.innerHTML = view.doc.map((e, i) => rowHtml(e, i, view.focus)).join('')
+    items.previousElementSibling.querySelector('small').textContent = view.doc.length
+    if (view.doc.length) icons()
+  }
+  const agent = createAgent({
+    enter,
+    visible,
+    active,
+    notify,
+    save,
+    inspect: () => ({ revision, format, entities: doc, blocked: protect() }),
+    validate: (plan) => commands(engine, doc, protect(), plan),
+    update(view, initial) {
+      if (initial) {
+        const items = $('objects')
+        beforeView = { center, scale, baseScale, tool, items, scroll: items.scrollTop }
+        items.replaceWith(items.cloneNode(false))
+        setTool('pan')
+      }
+      preview = view
+      if (initial) lockUI(true)
+      if (initial || view.rebuild) previewRows(view)
+      else patchTree(view)
+      if (initial || (scale === baseScale && (view.refit || view.rebuild || view.action === 'clear'))) fit()
+      paint()
+    },
+    end(apply) {
+      const result = preview.doc
+      preview = null
+      lockUI(false)
+      if (!apply) ({ center, scale, baseScale } = beforeView)
+      setTool(apply ? 'select' : beforeView.tool)
+      $('saved').textContent = saved
+      if (apply) {
+        change(result)
+        fit()
+      } else {
+        $('objects').replaceWith(beforeView.items)
+        beforeView.items.scrollTop = beforeView.scroll
+        beforeView.items.previousElementSibling.querySelector('small').textContent = doc.length
+        $('undo').disabled = !undo.length
+        $('redo').disabled = !redo.length
+        $('duplicate').disabled = $('remove').disabled = !canEdit()
+        paint()
+      }
+      beforeView = null
+    },
+  })
   return {
+    busy: () => !!preview,
+    closePanel: agent.close,
     visible,
     leave,
     pan: () => setTool('pan'),

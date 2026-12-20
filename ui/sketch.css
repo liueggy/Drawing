@@ -397,3 +397,284 @@ select:not([multiple]) {
     margin: 6px 0;
   }
 }
+
+/* The preview stays beside the canvas. Narrow windows use a compact transport. */
+.assistant #right,
+.assistant #attrBtn {
+  display: none;
+}
+#agentPane {
+  width: clamp(276px, 22vw, 350px);
+  border-left: 1px solid var(--line);
+}
+#agentPane .panelTitle .group {
+  gap: 7px;
+}
+#agentPane .panelTitle .group svg,
+#agentBtn svg {
+  color: var(--a);
+}
+.planHead,
+.agentActions {
+  padding: 14px 16px;
+  flex: none;
+}
+.planHead strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.planHead button {
+  width: 30px;
+  padding: 0;
+  color: var(--mute);
+}
+#planSummary {
+  font-size: 12px;
+  color: var(--mute);
+  margin: 5px 0 9px;
+  font-variant-numeric: tabular-nums;
+}
+#planStatus {
+  color: var(--a);
+  font-weight: 600;
+}
+#progress {
+  width: 100%;
+  height: 5px;
+  display: block;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--line);
+  accent-color: var(--a);
+}
+#progress::-webkit-progress-bar {
+  background: var(--line);
+}
+#progress::-webkit-progress-value {
+  background: var(--a);
+}
+#timeline {
+  position: relative;
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px;
+  min-height: 70px;
+  border-top: 1px solid var(--line);
+}
+#seekPlan {
+  width: 100%;
+  margin: 0;
+  height: 16px;
+  grid-column: 1/-1;
+  display: block;
+  cursor: ew-resize;
+}
+#timeline li button {
+  width: 100%;
+  height: auto;
+  color: inherit;
+  text-align: left;
+  white-space: normal;
+  justify-content: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 7px;
+  padding: 9px 8px;
+  margin: 3px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#timeline li {
+  color: var(--mute);
+  border-radius: 7px;
+}
+#timeline li button:disabled {
+  opacity: 1;
+  background: transparent;
+}
+#timeline li.current button {
+  font-weight: 600;
+}
+#timeline li span {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: #f1f4f8;
+  border-radius: 50%;
+  width: 23px;
+  height: 23px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+#timeline li.done {
+  color: var(--fg);
+}
+#timeline .done span {
+  color: var(--a);
+  background: var(--tint);
+}
+#timeline li.current {
+  background: var(--tint);
+  color: #07655d;
+  font-weight: 600;
+}
+#timeline .current span {
+  color: white;
+  background: var(--a);
+}
+.agentActions {
+  border-top: 1px solid var(--line);
+}
+#planHint {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+  max-height: 70px;
+  overflow: auto;
+}
+#planHint.error {
+  color: #af3838;
+}
+.agentActions .group {
+  gap: 5px;
+}
+.agentActions button {
+  padding: 0 7px;
+  gap: 4px;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  flex: 1;
+}
+.agentActions button.primary {
+  border-color: var(--a);
+}
+#speed {
+  margin: 0;
+  width: 74px;
+  font-size: 13px;
+  padding: 6px;
+  height: 34px;
+}
+#liveBadge {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 15px;
+  background: #fff;
+  color: #056d66;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  border-radius: 7px;
+  box-shadow: 0 2px 9px #1f496119;
+  border: 1px solid #bfdfda;
+  padding: 8px 13px;
+  max-width: 92%;
+  width: max-content;
+  pointer-events: none;
+}
+#liveBadge span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.previewing #tools,
+.previewing #layers {
+  opacity: 0.52;
+}
+.previewing .floatbar .sketchOnly {
+  display: none;
+}
+.previewing #objects {
+  overflow: hidden;
+}
+@media (max-width: 900px) {
+  .assistant main {
+    flex-direction: column;
+  }
+  #agentPane {
+    width: 100%;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    max-height: 39%;
+    display: block;
+  }
+  #agentPane .panelTitle,
+  #timeline {
+    display: none;
+  }
+  #agentPane .planHead {
+    padding: 6px 12px 0;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    column-gap: 6px;
+  }
+  .planHead .group {
+    min-width: 0;
+  }
+  .planHead strong {
+    font-size: 13px;
+  }
+  #planSummary {
+    gap: 5px;
+    margin: 0;
+  }
+  #progress {
+    grid-column: 1/-1;
+    height: 3px;
+  }
+  .agentActions {
+    border: 0;
+    padding: 8px 12px 10px;
+  }
+  .agentActions .group {
+    max-width: 490px;
+    margin: auto;
+  }
+  #planHint {
+    margin: 0 0 6px;
+    text-align: center;
+  }
+  #liveBadge {
+    top: 8px;
+    font-size: 12px;
+    padding: 5px 10px;
+  }
+  .assistant .floatbar {
+    bottom: 9px;
+  }
+}
+@media (max-width: 370px) {
+  header button {
+    padding: 0 5px;
+  }
+  header .sep {
+    display: none;
+  }
+  #export {
+    padding: 0 8px;
+  }
+}
+@media (max-height: 570px) and (max-width: 900px) {
+  #agentPane .planHead {
+    padding-top: 0;
+  }
+  .agentActions {
+    padding: 4px 10px;
+  }
+  #planHint:not(.error),
+  .previewing .floatbar {
+    display: none;
+  }
+}

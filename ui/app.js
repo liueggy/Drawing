@@ -42,6 +42,11 @@ import {
   LockKeyhole,
   LockKeyholeOpen,
   Keyboard,
+  Bot,
+  Play,
+  Pause,
+  StepForward,
+  Check,
 } from 'lucide'
 import { createSketch } from './sketch.js'
 import { scene } from './scene.js'
@@ -94,6 +99,11 @@ function icons() {
       LockKeyhole,
       LockKeyholeOpen,
       Keyboard,
+      Bot,
+      Play,
+      Pause,
+      StepForward,
+      Check,
     },
   })
   document.querySelectorAll('svg[data-lucide]').forEach((i) => i.removeAttribute('data-lucide'))
@@ -445,6 +455,7 @@ $('treeBtn').onclick = () => {
   $('right').classList.remove('open')
 }
 $('attrBtn').onclick = () => {
+  if (sketch?.visible()) sketch.closePanel()
   $('right').classList.toggle('open')
   $('left').classList.remove('open')
 }
@@ -527,10 +538,12 @@ $('save').onclick = () =>
 $('load').onclick = () => $('file').click()
 $('file').onchange = async (e) => {
   const f = e.target.files[0]
+  e.target.value = ''
   if (!f) return
   try {
     if (f.size > 524288) throw Error('文件过大')
     const doc = JSON.parse(await f.text())
+    if (sketch.busy()) return notify('请先应用或取消草图预览')
     if (doc?.format === 'drawing.sketch/1') {
       sketch.open(doc)
       notify('已打开草图')
@@ -544,7 +557,6 @@ $('file').onchange = async (e) => {
   } catch (error) {
     notify('无法打开，请选择有效的 Drawing 参数文件')
   }
-  e.target.value = ''
 }
 document.addEventListener('keydown', (e) => {
   if ($('dialog').open || e.target.matches('input, select, textarea')) return

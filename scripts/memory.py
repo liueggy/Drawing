@@ -34,7 +34,7 @@ def edit(page, field, count, low, step):
     return sample()
 
 
-def run(pw, mode, extended):
+def run(pw, mode, extended, agent):
     browser = pw.chromium.launch(executable_path=shutil.which("chromium"),
                                  args=["--enable-unsafe-swiftshader"])
     page = browser.new_page(viewport={"width": 1380, "height": 870})
@@ -50,7 +50,22 @@ def run(pw, mode, extended):
     time.sleep(1.5)
     fresh = sample()
     report = dict(mode=mode, blank_mib=blank, ready_mib=fresh, delta_mib=round(fresh - blank, 1))
-    for prefix, field, low, step in [("", "p-width", 100, 10), ("sketch_", "e-a", 45, 1)]:
+    if agent:
+        page.locator("#agentBtn").click()
+        page.locator("#speed").select_option("120")
+        time.sleep(1)
+        report["open_mib"] = sample()
+        for n in range(1, 11):
+            page.locator("#playPlan").click()
+            page.wait_for_function("DrawingAgent.status().state==='review'")
+            if n in (1, 5, 10):
+                report[f"review{n}_mib"] = sample()
+            page.locator("#cancelPlan").click()
+        assert page.evaluate("DrawingAgent.inspect().revision") == 0
+        time.sleep(10)
+        report["idle_mib"] = sample()
+    fields = [("", "p-width", 100, 10), ("sketch_", "e-a", 45, 1)]
+    for prefix, field, low, step in ([] if agent else fields):
         if prefix:
             page.locator("#sketchTab").click()
             time.sleep(1)
@@ -70,7 +85,8 @@ def run(pw, mode, extended):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--extended", action="store_true", help="200 edits per view and idle samples")
+    parser.add_argument("--agent", action="store_true", help="measure ten preview/cancel cycles instead")
     args = parser.parse_args()
     with sync_playwright() as pw:
         for mode in ["2D", "3D"]:
-            run(pw, mode, args.extended)
+            run(pw, mode, args.extended, args.agent)

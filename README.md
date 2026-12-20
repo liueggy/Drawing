@@ -1,4 +1,4 @@
-# Drawing 图灵 · 0.2.0
+# Drawing 图灵 · 0.3.0
 
 一个使用 Rust 几何内核的离线二维草图与参数化板件工作台。内置带开孔的面板草图，以及由上盖、主控板和底板组成的环境传感器装配示例。当前不包含约束求解、草图拉伸、电路设计、商业 CAD 联动或聊天助手。
 
@@ -7,6 +7,10 @@
 解压后用现代浏览器打开 Drawing.html。设备内存较小时可用 Drawing-2D.html，轻量版去掉了三维渲染器，保留相同的 Rust 内核、参数和文件导出。运行时不需要安装开发工具或访问网络。浏览器需支持 WebAssembly 和 Web Workers。三维视图需要 WebGL 2，不可用时显示二维图。
 
 如果浏览器禁用了本地 HTML 文件，可在支持本地服务的环境下将所需的 HTML 单独放入空目录，从该目录运行 `python -m http.server 8000 --bind 127.0.0.1`，再访问 `http://127.0.0.1:8000/Drawing-2D.html` 或 `http://127.0.0.1:8000/Drawing.html`。
+
+### Agent 实时绘图
+
+点击顶部的 Agent 机器人图标，选择「预览」或「单步」查看显示屏安装板的绘制过程。点击「应用」才会替换当前草图，Ctrl/Cmd+Z 整批撤销。也可导入 JSON 任务或从外部 Agent 逐条接收命令。接入方式、任务格式与保护范围见 [AGENT.md](AGENT.md)。
 
 ### 二维草图
 
@@ -66,9 +70,12 @@ python -m pip install playwright psutil
 python -m playwright install chromium
 python scripts/smoke.py
 python scripts/sketch_test.py
+python scripts/agent_test.py
+python scripts/memory.py --agent
+python scripts/agent_soak.py
 python scripts/memory.py --extended
 ```
 
-最后一项按 Linux PSS 统计新启动的 Chromium 进程树。详见 BENCHMARK.md。原生测试覆盖几何、边界、网格闭合及串并行输出一致性。浏览器测试比较六个板件文件、草图样例与编辑后的草图是否和原生结果逐字节一致，并检查绘制、控制点、捕捉、图层和快捷键。GitHub Actions 配置了三平台原生构建及 Linux 浏览器测试，需将代码推送到启用 Actions 的仓库后才会远程执行。
+最后三项按 Linux PSS 统计新启动的 Chromium 进程树。详见 BENCHMARK.md。原生测试覆盖几何、边界、网格闭合及串并行输出一致性。浏览器测试比较六个板件文件、草图样例与编辑后的草图是否和原生结果逐字节一致，并检查绘制、控制点、捕捉、图层和快捷键。GitHub Actions 配置了三平台原生构建及 Linux 浏览器测试，需将代码推送到启用 Actions 的仓库后才会远程执行。
 
 第三方依赖许可见 THIRD_PARTY.txt。

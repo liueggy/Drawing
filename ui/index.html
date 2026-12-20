@@ -8,6 +8,7 @@
 <div class="space"></div><button id="load" title="打开草图或装配参数"><i data-lucide="folder-input"></i><span>打开</span></button><input id="file" type="file" accept=".json,.drawing" hidden>
 <button id="save" aria-label="保存当前文档" data-tooltip="保存当前文档  Ctrl+S" data-placement="bottom"><i data-lucide="save"></i><span>保存</span></button>
 <div class="sep"></div>
+<button id="agentBtn" title="Agent 草图助手" aria-pressed="false"><i data-lucide="bot"></i><span>Agent</span></button>
 <button id="tasks" title="导出任务"><i data-lucide="list-checks"></i><span>任务</span><b id="count"></b></button>
 <button id="export" class="primary"><i data-lucide="download"></i>导出</button>
 </header>
@@ -50,6 +51,7 @@
 <div class="space"></div><button id="attrBtn" title="属性"><i data-lucide="sliders-horizontal"></i></button></div>
 <div id="canvas">
 <div id="sketch" class="sketchOnly" tabindex="0" aria-label="草图画布"></div><div id="scene"></div><div id="sheet" hidden></div>
+<div id="liveBadge" hidden><i data-lucide="bot"></i><span></span></div>
 <div class="viewInfo" id="info"></div>
 <button id="iso" title="恢复轴测视角"><i data-lucide="axis-3d"></i>轴测</button>
 <div class="floatbar"><button id="minus" title="缩小"><i data-lucide="minus"></i></button><button id="percent" title="重置缩放">100%</button><button id="plus" title="放大"><i data-lucide="plus"></i></button>
@@ -61,8 +63,25 @@
 <div id="sketchProps" class="sketchOnly"></div><div id="params"></div>
 <div id="details"></div>
 </aside>
+<aside id="agentPane" hidden aria-label="Agent 草图助手">
+<div class="panelTitle"><div class="group"><i data-lucide="bot"></i>草图助手</div><button id="exitAgent" title="关闭助手"><i data-lucide="x"></i></button></div>
+<div class="planHead">
+<div class="group"><strong id="planTitle"></strong><div class="space"></div><button id="demoPlan" title="恢复安装板示例任务"><i data-lucide="rotate-ccw"></i></button><button id="importPlan" title="导入 JSON 任务"><i data-lucide="folder-input"></i></button><input id="planFile" type="file" accept=".json" hidden><button id="savePlan" title="下载任务 JSON"><i data-lucide="download"></i></button></div>
+<div class="group" id="planSummary"><span id="planStatus" role="status"></span><div class="space"></div><span id="planProgress"></span></div>
+<progress id="progress" max="10" value="0" aria-label="任务进度"></progress><input type="range" id="seekPlan" min="0" max="10" value="0" step="1" aria-label="回看任务步骤" title="拖动回看任务步骤" hidden>
+</div>
+<ol id="timeline" aria-label="设计步骤"></ol>
+<div class="agentActions">
+<p id="planHint"></p>
+<div class="group"><select id="speed" aria-label="回放速度"><option value="1800">演示</option><option value="900" selected>标准</option><option value="120">高速</option></select>
+<button id="playPlan" class="primary"><i data-lucide="play"></i><span>预览</span></button>
+<button id="pausePlan" title="暂停" hidden><i data-lucide="pause"></i>暂停</button>
+<button id="nextStep" title="执行下一步"><i data-lucide="step-forward"></i>单步</button>
+<button id="acceptPlan" class="primary" hidden><i data-lucide="check"></i>应用</button>
+<button id="cancelPlan" title="取消并恢复原图" hidden><i data-lucide="x"></i>取消</button>
+</div></div></aside>
 </main>
-<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.2</span></footer>
+<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.3</span></footer>
 <dialog id="dialog"><div class="panelTitle"><span id="dialogTitle"></span><button id="close" title="关闭"><i data-lucide="x"></i></button></div><div id="content"></div></dialog>
 <div id="toast" role="status" hidden></div>
 <noscript>请在浏览器中启用 JavaScript。</noscript>

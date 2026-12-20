@@ -1,4 +1,5 @@
 //! Mounting stack geometry. Millimetres, origin at the centre of the lower face.
+pub mod commands;
 pub mod sketch;
 use serde::{Deserialize, Serialize};
 use std::{f64::consts::FRAC_PI_2, fmt::Write};
@@ -259,6 +260,31 @@ mod wasm {
     thread_local! {static BUFFER:RefCell<Vec<u8>>=const{ RefCell::new(Vec::new()) };}
     use crate::sketch::{Entity, FORMAT, Kind, LIMIT, Sketch};
     thread_local! {static ENTITIES: RefCell<Vec<Entity>>=const{RefCell::new(Vec::new())};}
+    thread_local! {static INPUT: RefCell<Vec<u8>>=const{RefCell::new(Vec::new())};}
+    #[unsafe(no_mangle)]
+    pub extern "C" fn plan_input(len: usize) -> usize {
+        INPUT.with_borrow_mut(|buf| {
+            buf.clear();
+            if len > commands::MAX_BYTES || len == 0 {
+                return 0;
+            }
+            buf.resize(len, 0);
+            buf.as_mut_ptr() as usize
+        })
+    }
+    #[unsafe(no_mangle)]
+    pub extern "C" fn plan_run(blocked: u8) -> i32 {
+        let sketch = Sketch {
+            format: FORMAT.into(),
+            entities: ENTITIES.take(),
+        };
+        store(
+            INPUT
+                .with_borrow(|buf| commands::Plan::parse(buf))
+                .and_then(|p| p.run(sketch, blocked))
+                .and_then(|(_, changes)| serde_json::to_vec(&changes).map_err(|e| e.to_string())),
+        )
+    }
     #[unsafe(no_mangle)]
     pub extern "C" fn sketch_start() {
         ENTITIES.with_borrow_mut(Vec::clear);

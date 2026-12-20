@@ -77,6 +77,33 @@ fn run() -> Result<()> {
     let s: Vec<_> = args.iter().map(String::as_str).collect();
     match s.as_slice() {
         ["sample"] => println!("{}", serde_json::to_string_pretty(&Model::default())?),
+        ["apply", source, plan, dest] => {
+            use drawing::{
+                commands::{MAX_BYTES, Plan},
+                sketch::{FORMAT, Sketch},
+            };
+            let read = |name: &str| -> Result<Vec<u8>> {
+                if fs::metadata(name)?.len() > MAX_BYTES as u64 {
+                    return Err("file too large".into());
+                }
+                Ok(fs::read(name)?)
+            };
+            let input = if *source == "-" {
+                Sketch {
+                    format: FORMAT.into(),
+                    entities: vec![],
+                }
+            } else {
+                serde_json::from_slice(&read(source)?)?
+            };
+            let (result, edits) = Plan::parse(&read(plan)?)?.run(input, 0)?;
+            let output = serde_json::to_vec_pretty(&result)?;
+            fs::File::create_new(dest)?.write_all(&output)?;
+            println!(
+                "{}",
+                serde_json::json!({"steps":edits.len(),"entities":result.entities.len()})
+            );
+        }
         ["sketch", file, dest] => {
             if fs::metadata(file)?.len() > 512 * 1024 {
                 return Err("sketch too large".into());
@@ -102,7 +129,7 @@ fn run() -> Result<()> {
             export(model, Path::new(dir), rest.first().unwrap_or(&"1").parse()?)?;
         }
         [] | ["--help"] => println!(
-            "Drawing · 图灵\ndrawing sample > design.json\ndrawing export design.json NEW_DIRECTORY [1|2]\ndrawing sketch panel.drawing panel.dxf"
+            "Drawing · 图灵\ndrawing sample > design.json\ndrawing export design.json NEW_DIRECTORY [1|2]\ndrawing sketch panel.drawing panel.dxf\ndrawing apply INPUT.drawing|- PLAN.json NEW.drawing"
         ),
         _ => return Err("invalid arguments, use drawing --help".into()),
     }

@@ -1,19 +1,19 @@
 //! A compact, millimetre-based drafting format shared with the offline editor.
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::fmt::Write;
 
 pub const FORMAT: &str = "drawing.sketch/1";
 pub const LIMIT: usize = 1000;
 const LAYERS: [&str; 3] = ["OUTLINE", "CUT", "GUIDE"];
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sketch {
     pub format: String,
     pub entities: Vec<Entity>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Line,
@@ -21,7 +21,7 @@ pub enum Kind {
     Circle,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Entity {
     pub kind: Kind,
