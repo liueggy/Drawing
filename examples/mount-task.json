@@ -1,0 +1,144 @@
+{
+  "format": "drawing.task/1",
+  "plan": {
+    "format": "drawing.plan/1",
+    "title": "显示屏安装板",
+    "steps": [
+      {
+        "label": "清空预览副本",
+        "command": {
+          "op": "clear"
+        }
+      },
+      {
+        "label": "绘制 100 × 60 mm 外框",
+        "command": {
+          "op": "add",
+          "entity": {
+            "kind": "rect",
+            "layer": 0,
+            "x": -50,
+            "y": -30,
+            "a": 100,
+            "b": 60
+          }
+        }
+      },
+      {
+        "label": "安装孔 01 · Ø 3.2 mm",
+        "command": {
+          "op": "add",
+          "entity": {
+            "kind": "circle",
+            "layer": 1,
+            "x": -43,
+            "y": 23,
+            "a": 1.6,
+            "b": 0
+          }
+        }
+      },
+      {
+        "label": "安装孔 02 · Ø 3.2 mm",
+        "command": {
+          "op": "add",
+          "entity": {
+            "kind": "circle",
+            "layer": 1,
+            "x": 43,
+            "y": 23,
+            "a": 1.6,
+            "b": 0
+          }
+        }
+      },
+      {
+        "label": "安装孔 03 · Ø 3.2 mm",
+        "command": {
+          "op": "add",
+          "entity": {
+            "kind": "circle",
+            "layer": 1,
+            "x": 43,
+            "y": -23,
+            "a": 1.6,
+            "b": 0
+          }
+        }
+      },
+      {
+        "label": "安装孔 04 · Ø 3.2 mm",
+        "command": {
+          "op": "add",
+          "entity": {
+            "kind": "circle",
+            "layer": 1,
+            "x": -43,
+            "y": -23,
+            "a": 1.6,
+            "b": 0
+          }
+        }
+      },
+      {
+        "label": "定位显示屏中心线",
+        "command": {
+          "op": "add",
+          "entity": {
+            "kind": "line",
+            "layer": 2,
+            "x": -32,
+            "y": 0,
+            "a": 32,
+            "b": 0
+          }
+        }
+      },
+      {
+        "label": "开设显示屏窗口",
+        "command": {
+          "op": "add",
+          "entity": {
+            "kind": "rect",
+            "layer": 1,
+            "x": -20,
+            "y": -11,
+            "a": 40,
+            "b": 22
+          }
+        }
+      },
+      {
+        "label": "窗口加宽至 44 mm",
+        "command": {
+          "op": "replace",
+          "index": 6,
+          "entity": {
+            "kind": "rect",
+            "layer": 1,
+            "x": -22,
+            "y": -11,
+            "a": 44,
+            "b": 22
+          }
+        }
+      },
+      {
+        "label": "移除定位辅助线",
+        "command": {
+          "op": "remove",
+          "index": 5
+        }
+      }
+    ]
+  },
+  "extrude": {
+    "thickness": 4,
+    "radius": 5
+  },
+  "expectedSize": [
+    100,
+    60,
+    4
+  ]
+}

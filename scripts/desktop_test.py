@@ -1,13 +1,15 @@
 """Test the real browser bridge against a loopback Chat Completions fixture."""
+
 import asyncio
 import json
+import shutil
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import shutil
 from threading import Thread
 from unittest.mock import patch
-from playwright.async_api import async_playwright, expect
+
 from desktop_agent import connect
+from playwright.async_api import async_playwright, expect
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -17,10 +19,35 @@ class Handler(BaseHTTPRequestHandler):
         payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         assert payload['model'] == 'test'
         req = json.loads(payload['messages'][-1]['content'])
-        assert req['selection']['id'] == 'cover'
-        if req['answerTo']:
+        if req['document'] == 'sketch':
+            if req['text'] == '修正厚度':
+                assert req['review']['state'] == 'mismatch' and req['entities'][5]['a'] == 48
+                assert req['review']['expectedSize'] == [120, 70, 4]
+                assert abs(req['measured']['size'][2] - 3) < 0.01
+                data = {'extrude': {'thickness': 4, 'radius': 3}}
+            elif req['text'] == '校验结果':
+                assert req['measured']['size'][2] > 3.99 and req['measured']['volume'] > 0
+                data = {'ui': 'root = Facts("实测", ["已核对厚度"])'}
+            else:
+                index = req['selection']
+                assert req['measured'] is None and index == 5
+                step = {
+                    'label': '调整窗口',
+                    'command': {
+                        'op': 'replace',
+                        'index': index,
+                        'entity': {**req['entities'][index], 'a': 48},
+                    },
+                }
+                data = {
+                    'plan': {'format': 'drawing.plan/1', 'title': '安装面板', 'steps': [step]},
+                    'extrude': {'thickness': 3, 'radius': 3},
+                    'expectedSize': [120, 70, 4],
+                }
+        elif req['answerTo']:
+            assert req['selection']['id'] == 'cover'
             assert req['text'] == '加 1 mm'
-            data = {'patch': {'cover': req['model']['cover']+1}}
+            data = {'patch': {'cover': req['model']['cover'] + 1}}
         else:
             data = {'ui': 'root = Ask("加厚多少？", ["加 1 mm", "加 2 mm"])'}
         self.send_response(200)
@@ -40,11 +67,26 @@ async def check(server):
         await page.locator('#assemblyUI button').first.click()
         await expect(page.locator('#p-cover')).to_have_value('3')
         assert not await page.evaluate("localStorage.getItem('drawing-sensor-v1')")
+        await page.locator('#sketchTab').click()
+        for text in ['窗口宽度改为 48 mm，再拉伸 4 mm', '修正厚度', '校验结果']:
+            await page.locator('#sketchPrompt').fill(text)
+            await page.locator('#askSketch').click()
+            if text.startswith('窗口'):
+                await expect(page.locator('#buildStatus')).to_have_text('尺寸不符', timeout=55000)
+                await expect(page.locator('#acceptPlan')).to_be_disabled()
+            elif text == '修正厚度':
+                await expect(page.locator('#buildStatus')).to_have_text('校验通过', timeout=55000)
+                assert not await page.evaluate("localStorage.getItem('drawing.sketch.v1')")
+                await page.locator('#acceptPlan').click()
+        await expect(page.locator('#sketchUI')).to_contain_text('已核对厚度')
         await browser.close()
 
 
 if __name__ == '__main__':
-    with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, patch.dict('os.environ', DRAWING_API_KEY='test-only'):
+    with (
+        ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server,
+        patch.dict('os.environ', DRAWING_API_KEY='test-only'),
+    ):
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             asyncio.run(check(server))

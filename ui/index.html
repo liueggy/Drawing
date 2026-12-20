@@ -90,6 +90,12 @@
 <button id="reset" title="恢复当前文档的示例，可撤销"><i data-lucide="rotate-ccw"></i>恢复示例</button>
 </nav>
 <div id="canvas">
+<section id="partPreview" hidden aria-label="方案实体预览">
+<div id="proposalMesh"></div>
+<div class="meshTitle"><i data-lucide="box"></i><strong id="meshName"></strong><span>提案</span></div>
+<button id="meshFit" title="复位实体视角"><i data-lucide="scan"></i>复位</button>
+<div id="meshSize"></div>
+</section>
 <div id="sketch" class="sketchOnly" tabindex="0" aria-label="草图画布"></div><div id="scene"></div><div id="sheet" hidden></div>
 <div id="liveBadge" hidden><i data-lucide="bot"></i><span></span></div>
 <div id="partLabels" hidden>
@@ -110,12 +116,28 @@
 </aside>
 <aside id="agentPane" hidden aria-label="Agent 草图助手">
 <div class="panelTitle"><div class="group"><i data-lucide="bot"></i>草图 Agent</div><button id="exitAgent" title="关闭助手，切换为手动编辑"><i data-lucide="pen-line"></i>手动编辑</button></div>
+<div id="buildRequest" class="request" hidden></div>
 <div class="planHead">
 <div class="group"><strong id="planTitle"></strong><div class="space"></div><button id="demoPlan" title="恢复安装板示例任务"><i data-lucide="rotate-ccw"></i></button><button id="importPlan" title="导入 JSON 任务"><i data-lucide="folder-input"></i></button><input id="planFile" type="file" accept=".json" hidden><button id="savePlan" title="下载任务 JSON"><i data-lucide="download"></i></button></div>
 <div class="group" id="planSummary"><span id="planStatus" role="status"></span><div class="space"></div><span id="planProgress"></span></div>
 <progress id="progress" max="10" value="0" aria-label="任务进度"></progress><input type="range" id="seekPlan" min="0" max="10" value="0" step="1" aria-label="回看任务步骤" title="拖动回看任务步骤" hidden>
 </div>
 <ol id="timeline" aria-label="设计步骤"></ol>
+<section id="buildCard" hidden aria-label="实体校验">
+<div class="buildHeading"><i data-lucide="box"></i><strong>实体校验</strong><span id="buildStatus" role="status"></span></div>
+<form id="buildSettings">
+<label>厚度 <small>mm</small><input id="buildDepth" type="number" min="0.1" max="1000" step="any" required></label>
+<label>外圆角 <small>mm</small><input id="buildRadius" type="number" min="0" max="50000" step="any" required></label>
+<button id="rebuild" title="重新计算实体"><i data-lucide="rotate-ccw"></i>重新计算</button>
+<button type="button" id="abortBuild" hidden>停止计算</button>
+</form>
+<div id="buildDetails"></div>
+<p id="buildNote" role="status"></p>
+<div id="buildViews" role="group" aria-label="审核视图">
+<button id="reviewSketch"><i data-lucide="pen-line"></i>二维草图</button>
+<button id="reviewMesh"><i data-lucide="box"></i>实体预览</button>
+</div>
+</section>
 <div class="agentActions">
 <p id="planHint"></p>
 <div class="group"><select id="speed" aria-label="回放速度"><option value="1800">演示</option><option value="900" selected>标准</option><option value="120">高速</option></select>
@@ -125,14 +147,20 @@
 <button id="acceptPlan" class="primary" hidden><i data-lucide="check"></i>采纳方案</button>
 <button id="cancelPlan" title="取消并恢复原图" hidden><i data-lucide="x"></i>放弃</button>
 </div></div>
+<div id="checkedSolid" hidden>
+<i data-lucide="box"></i><strong id="partDimensions"></strong>
+<button id="checked-step" title="下载当前实体 STEP"><i data-lucide="download"></i>STEP</button>
+<button id="checked-stl" title="下载当前实体 STL"><i data-lucide="download"></i>STL</button>
+</div>
 <form id="sketchChat">
 <div class="contextRow"><span><i data-lucide="mouse-pointer-2"></i><b id="selectedEntity"></b></span><small id="sketchSource">本地</small></div>
+<div id="buildExamples"><button type="button" id="exampleMount"><i data-lucide="sparkles"></i>安装板建模示例</button><button type="button" id="exampleSelection">修改后拉伸</button></div>
 <div id="sketchUI" class="agentCard" hidden></div>
 <div id="sketchAnswer" role="status"></div>
 <div class="group"><input id="sketchPrompt" maxlength="1200" autocomplete="off" aria-label="草图修改要求" placeholder="点选图元后输入修改要求"><button class="primary" id="askSketch" title="发送草图要求"><i data-lucide="arrow-up"></i></button><button type="button" id="stopSketch" hidden>停止</button></div>
 </form></aside>
 </main>
-<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.5</span></footer>
+<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.6</span></footer>
 <dialog id="examplesDialog"><div class="panelTitle">本地指令示例<button id="hideExamples" title="关闭"><i data-lucide="x"></i></button></div>
 <section><p>先点选板件，也可以直接指定板件名称。多个参数用逗号隔开，单位为毫米。
 </p><button>加厚一点</button><button>底板厚度改为 4 mm</button><p>点击示例填入输入框。</p>

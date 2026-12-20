@@ -30,8 +30,14 @@ export function createSolid({ snapshot, refresh, save, notify }) {
       $('solidWarning').textContent = '三维预览不可用，仍可下载实体文件。'
     }
   }
+  function syncDownloads(revision) {
+    const current = result?.revision === revision
+    $('checkedSolid').hidden = !current
+    if (current) $('partDimensions').textContent = result.metrics.size.map(num).join(' × ') + ' mm'
+  }
   function update() {
     const current = snapshot()
+    syncDownloads(current.revision)
     const valid = !current.busy
     const changed =
       result &&
@@ -67,6 +73,11 @@ export function createSolid({ snapshot, refresh, save, notify }) {
     task.worker?.terminate()
     if (task.url) URL.revokeObjectURL(task.url)
     job = null
+    if (task.staged) {
+      task.staged(output)
+      refresh()
+      return
+    }
     if (output.error) message = output.error
     else {
       release()
@@ -83,10 +94,14 @@ export function createSolid({ snapshot, refresh, save, notify }) {
     const { sketch, revision } = snapshot()
     const thickness = $('solidDepth').valueAsNumber,
       radius = $('solidRadius').valueAsNumber
+    launch({ sketch, revision, thickness, radius })
+  }
+  // Interactive extrusion and proposal checking share a single OCCT worker slot.
+  function launch({ sketch, revision, thickness, radius, staged }) {
     const loader = document.createElement('script')
-    const task = { loader, revision, thickness, radius }
+    const task = { loader, revision, thickness, radius, staged }
     job = task
-    message = ''
+    if (!staged) message = ''
     loader.src = './Drawing-OCCT.js'
     loader.onerror = () =>
       finish(task, { error: '未找到内核。请解压完整体验包，保留 HTML 同目录的 Drawing-OCCT.js。' })
@@ -111,8 +126,9 @@ export function createSolid({ snapshot, refresh, save, notify }) {
     }
     task.timer = setTimeout(() => finish(task, { error: '计算超时，已终止本次任务。' }), 45000)
     document.head.append(loader)
-    update()
+    if (!staged) update()
     refresh()
+    return task
   }
   function open() {
     dialog.showModal()
@@ -130,9 +146,36 @@ export function createSolid({ snapshot, refresh, save, notify }) {
   $('solidStop').onclick = () => {
     if (job) finish(job, { error: '已取消本次拉伸。' })
   }
-  for (const ext of ['step', 'stl']) $('solid-' + ext).onclick = () => save(result[ext], '草图实体.' + ext)
+  for (const ext of ['step', 'stl']) {
+    const download = () => save(result[ext], '草图实体.' + ext)
+    $('solid-' + ext).onclick = download
+    $('checked-' + ext).onclick = () => {
+      const current = snapshot()
+      if (!current.busy && result?.revision === current.revision) download()
+    }
+  }
   return {
     running: () => !!job,
+    hasResult: () => !!result,
+    syncDownloads,
+    measured(revision) {
+      if (!result || result.revision !== revision) return null
+      return { revision, ...result.metrics, thickness: result.thickness, radius: result.radius }
+    },
+    stage(sketch, options, done) {
+      if (job) throw Error('正在生成另一个实体。完成后可点重新计算。')
+      const task = launch({ sketch, ...options, staged: done })
+      return () => finish(task, { error: '已停止本次计算。' })
+    },
+    adopt(output, options) {
+      release()
+      result = { ...output, ...options, revision: snapshot().revision }
+      $('solidDepth').value = options.thickness
+      $('solidRadius').value = options.radius
+      message = ''
+      update()
+      refresh()
+    },
     preview({ thickness, radius = 0 }) {
       if (job || snapshot().busy || document.querySelector('dialog[open]'))
         throw Error('请先结束预览、关闭对话框或等待当前拉伸任务。')
@@ -156,6 +199,19 @@ export function createSolid({ snapshot, refresh, save, notify }) {
         : '已提交整张草图的拉伸任务，请在「任务」中查看结果。'
     },
     listing(parent) {
+      if (job?.staged) {
+        const row = document.createElement('div')
+        row.className = 'job'
+        const back = document.createElement('button')
+        back.textContent = '查看'
+        back.onclick = () => {
+          $('dialog').close()
+          $('sketchTab').click()
+        }
+        row.append('方案实体校验 · 计算中', back)
+        parent.append(row)
+        return true
+      }
       if (!job && !result && !message) return false
       const row = document.createElement('div')
       row.className = 'job'

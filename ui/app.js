@@ -756,8 +756,8 @@ async function init() {
       drawing = true
       notify('当前浏览器未启用 WebGL 2，使用二维工程图')
     }
-  sketch = createSketch({ active, icons, notify, save, engine, extrude: (options) => solid.preview(options) })
-  solid = createSolid({ snapshot: sketch.snapshotForSolid, save, refresh, notify })
+  solid = createSolid({ snapshot: () => sketch.snapshotForSolid(), save, refresh, notify })
+  sketch = createSketch({ active, icons, notify, save, engine, solid })
   review = createReview({
     read: () => model,
     checked,

@@ -70,7 +70,12 @@ export function channel({ kind, panel, source, stop, refresh, send }) {
   const history = []
   function remember(text, result) {
     if (!provider) return
-    const response = result.ui ?? result.patch ?? result.extrude ?? result.plan?.title
+    const response = result.ui ??
+      result.patch ?? {
+        extrude: result.extrude,
+        title: result.plan?.title,
+        expectedSize: result.expectedSize,
+      }
     history.push({
       text,
       response: structuredClone(response),

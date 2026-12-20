@@ -11,8 +11,8 @@ python scripts/desktop_agent.py --url http://127.0.0.1:11434/v1/chat/completions
 ```
 
 - 轻量版加 --lite。服务需要认证时，在启动进程的环境变量 DRAWING_API_KEY 中设置令牌。外部地址仅允许 HTTPS，本机回环地址也支持 HTTP。凭据由 Python 进程读取，页面中不存储密钥。
-- 「外部」表示已连接适配器，发送第一条要求时才调用指定服务。每次发送包含要求和选中的对象、对应文档内容（装配参数或全部草图图元，包括隐藏层）、该文档最近六次成功交互的摘要及当前追问。只使用你信任、允许处理这些数据的服务。切换文档不会清除各自的对话历史，换项目可重新启动。临时窗口关闭前请保存，下载写入当前目录的 Drawing-编号 文件。
-- 模型必须返回单个 JSON 对象。支持以 Ask 追问、Facts 展示说明、patch 调整装配、plan 修改草图或 extrude 发起拉伸。每次只选一种，协议示例见下文。模型只能建议，看到的摘要可能出错。请检查实际几何、变更表和时间线后再采纳。
+- 「外部」表示已连接适配器，发送第一条要求时才调用指定服务。每次发送包含要求和选中的对象、对应文档内容（装配参数或全部草图图元，包括隐藏层）、该文档最近六次成功交互的摘要、当前追问和可用的实测数据。审核中发消息还会发送副本和校验信息。只使用你信任、允许处理这些数据的服务。切换文档不会清除各自的对话历史，换项目可重新启动。临时窗口关闭前请保存，下载写入当前目录的 Drawing-编号 文件。
+- 模型必须返回单个 JSON 对象。支持以 Ask 追问、Facts 展示说明、patch 调整装配、plan 修改草图或 extrude 发起拉伸。需要先画图再建模时，同时返回 plan 和 extrude。模型只能建议，看到的摘要可能出错。请检查实际几何、变更表和时间线后再采纳。
 - 请求最长等候 60 秒，停止会忽略迟到的回答。已发出的 HTTP 请求可能仍在服务端计算。脚本只负责通信，未在本机启动模型。可用 python scripts/desktop_test.py 在构建后的源码目录运行本机模拟接口测试。
 
 ## 给宿主程序接入对话
@@ -42,8 +42,38 @@ const disconnect = DrawingWorkspace.connect(async (request, signal) => {
 - sketch 请求中 selection 为图元下标，未选中为 -1，另有 format、entities、blocked、revision。用 plan 返回下文的 drawing.plan/1 任务。也可返回 `{"extrude":{"thickness":3,"radius":0}}` 拉伸整张草图，包含隐藏的轮廓和开孔。仅在无旧结果时自动生成，已有结果时由用户确认重新生成。所有返回均可附带简短 reply。装配与草图各自维护历史，收到过期版本或选中对象不匹配的回答会拒绝执行。
 - 操作上限由 Rust 校验。装配宽 80–160，深 54–100，圆角 1–10，孔边距 6–10，孔径 2–5，上盖厚 1–6，底板厚 1–8，层间距 8–24，单位为 mm。其余参数请参阅草图协议。
 
-## 体验草图计划
+## 先画图，再拉伸并复核
 
+草图对话适配器可以在同一轮返回 plan 和 extrude，指定目标尺寸时可加 expectedSize。工作台在草图副本完成后拉伸，当前页面最多同时运行一个实体计算任务。等待审核期间可以切换到装配窗口。放弃会终止当前方案的 Worker 并释放临时实体。
+
+浏览器支持导入、下载和重新执行 [完整安装板任务](examples/mount-task.json)。浏览器 API 使用带 format 的任务文件。模型回复只需返回 plan、extrude、可选的 expectedSize 和 reply。下面的代码针对默认面板的矩形窗口，仅供可信宿主调用。
+
+```js
+const {entities, revision} = DrawingAgent.inspect()
+const windowCut = entities[5]
+if (windowCut?.kind !== 'rect' || windowCut.layer !== 1) throw Error('请先加载默认面板')
+DrawingAgent.run({
+  format: 'drawing.task/1',
+  plan: {
+    format: 'drawing.plan/1',
+    title: '面板开窗',
+    steps: [{
+      label: '窗口宽度调整到 48 mm',
+      command: {op: 'replace', index: 5, entity: {...windowCut, a: 48}}
+    }]
+  },
+  extrude: {thickness: 4, radius: 3},
+  expectedSize: [120, 70, 4]
+}, revision)
+```
+
+- expectedSize 表示最终实体沿 X、Y、Z 三轴的包围盒尺寸，单位 mm。缺省时只检查实体有效性并报告实测值。指定后，任一轴实测绝对偏差超过 0.01 mm 就阻止采纳。模型给出的目标也需要人工确认。
+- DrawingAgent.status() 的 build 字段区分 waiting、checking、ready、failed、mismatch 和 dirty。state 在建模时为 checking，检查未通过或参数已修改时为 blocked，允许采纳时为 review。回看步骤不触发再次建模。
+- 审核中继续提问时，review 带有提案标识 token、初始要求 request、当前拉伸参数 extrude、状态 state、目标 expectedSize 和警告 warning。entities 代表预览副本，selection 为 -1。此时只接受 ui 或完整 extrude 参数，不能替换绘图计划或修改目标。后到的旧回复会被忽略。
+- measured 携带当前版本最近一次有效实体的 size、volume、operations 和 redundant，单位为 mm、mm³ 和次数。审核时它对应当前副本，目标不符时仍会提供实测值。未建模、参数已变或计算失败时为 null。只在用户提问时发送这些数据。
+- 原生 CLI 的 apply 和流式输入继续使用 drawing.plan/1。要在命令行分步执行，请先提取任务内的 plan，再运行草图与实体命令。含 extrude 的组合任务由浏览器工作台执行。
+
+## 体验草图计划
 
 点击「二维草图」，选择「预览」。内置任务用 10 步生成一块 100 × 60 mm 显示屏安装板，四角开直径 3.2 mm 的孔，孔心离相邻边 7 mm。最后将窗口从 40 × 22 mm 调整为 44 × 22 mm，删除临时中心线。这里只画二维轮廓，实际装配前请核对孔径、装配间隙和材料。
 
@@ -55,7 +85,7 @@ const disconnect = DrawingWorkspace.connect(async (request, signal) => {
 
 ## 生成实体
 
-应用预览后，在「二维草图」点击「拉伸」生成 STEP 和 STL。也可让本地 Agent 先执行 Rust 的 apply 命令，再调用 `node scripts/solid.mjs mount.drawing mount-output 3 0`。后者需要源码和 npm 依赖，成功后输出 JSON 摘要。草图回放与实体导出分开执行，外部任务无法通过草图文件提供脚本或写入路径。
+应用预览后，在「二维草图」点击「拉伸」生成 STEP 和 STL。也可让本地 Agent 先执行 Rust 的 apply 命令，再调用 `node scripts/solid.mjs mount.drawing mount-output 3 0`。后者需要源码和 npm 依赖，成功后输出 JSON 摘要。命令行的草图回放与实体导出分开执行，外部任务无法通过草图文件提供脚本或写入路径。
 
 ## 文件协议 drawing.plan/1
 
@@ -107,7 +137,7 @@ stream.finish()
 
 - inspect() 返回已提交草图的副本，含 format、entities、revision 和 blocked。blocked 为不可编辑图层的位掩码。revision 在本页修改、撤销或重做后递增，重新加载页面后重置。
 - run(plan, revision) 预览完整任务。connect(title, revision) 返回带 send(step) 和 finish() 的命令流。两者均拒绝旧版本或并发写入。已取消、已结束的流不能再次发送命令。
-- pause()、resume()、cancel() 控制当前任务。seek(n) 暂停并查看前 n 步执行后的图形，n 从 0 到当前已接收的步数。status() 返回 state、step、total 和 revision。state 取 idle、waiting、playing、paused、review。step 为实际执行步数，total 是目前收到的总步数。监听 window 的 drawing:agent 事件，从 event.detail 读取同样的状态。界面刷新可能多次通知同一步。
+- pause()、resume()、cancel() 控制当前任务。seek(n) 暂停并查看前 n 步执行后的图形，n 从 0 到当前已接收的步数。status() 返回 state、step、total 和 revision。state 取 idle、waiting、playing、paused、checking、blocked、review。step 为实际执行步数，total 是目前收到的总步数。监听 window 的 drawing:agent 事件，从 event.detail 读取同样的状态。界面刷新可能多次通知同一步。
 - 只有用户在界面点击「采纳方案」才会提交预览。页面接口仅供可信调用方使用，能够执行任意页面脚本的调用方也能直接控制网页。
 
 ## 本地进程接入

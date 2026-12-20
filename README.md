@@ -1,4 +1,4 @@
-# Drawing 图灵 · 0.5.0
+# Drawing 图灵 · 0.6.0
 
 面向桌面端的人机协作设计工作台。左侧与 Agent 对话、看差异、做决定，右侧查看模型与图纸。建议窗口至少为 1024 × 720。应用保留桌面并排布局，推荐 1440 × 900。
 
@@ -14,11 +14,25 @@
 
 默认本地模式只处理预设指令，无需网络或模型。可修改传感器装配的八个尺寸，移动、删除或调整选中的草图图元。内置 Rust 负责几何校验与草图命令，拉伸通过 Replicad 调用 Open CASCADE。**可选模型服务**支持更自由的表达与多轮追问，启动方法和传输数据见 [AGENT.md](AGENT.md)。本版由人确认提交与下载。可对草图输入「拉伸」选择厚度，或输入「拉伸 5 mm，圆角 2 mm」。首次会自动计算，有旧结果时需确认替换。拉伸针对整张草图，包含隐藏的轮廓和开孔。请自行核对模型建议。
 
+## 一句话完成绘图和建模
+
+切换到「二维草图」，点击「安装板建模示例」，按回车。这条指令可以离线执行。
+
+> 绘制显示屏安装板，拉伸 4 mm，圆角 5 mm
+
+1. 左侧显示 10 步绘图计划，右侧逐步更新副本。滑动时间轴可查看中间过程，回到末尾复核最终结果。拉伸包含隐藏的轮廓和开孔，忽略辅助线。选择「放弃」可取消计算并保留原图。
+2. Open CASCADE 在后台建模，检查最终实体并返回包围盒、体积和开孔操作数。完整版支持旋转查看实体及切回草图，轻量版保留二维视图和实测数据。核对目标和实测外形是否均为 100 × 60 × 4 mm。单轴偏差超过 0.01 mm 时，采纳按钮会停用。
+3. 审核时输入「体积是多少？」查看实测摘要，输入「调整圆角」选择半径，或直接输入「圆角改为 3 mm」。重新计算不会重画草图。手动修改参数后要点「重新计算」。若任务指定固定目标厚度，可输入「按目标厚度调整」恢复目标厚度。若要更换固定目标或修改图元，请放弃并发起新任务。
+4. 点击「采纳方案」才会更新草图并替换上一次实体结果。左下方可直接下载刚核对过的 STEP 和 STL。点击「保存」另存草图。撤销会恢复草图，同时隐藏已过期的快捷下载，历史实体文件不会随草图撤销而恢复。关闭工作台前请保存需要的结果。
+
+也可直接点选当前草图的矩形，输入「宽度改为 48 mm，右移 2 mm，拉伸 4 mm，圆角 3 mm」。更改尺寸、移动和拉伸按顺序执行，采纳后一次撤销。尺寸检查仅涉及实体外形，不检查公差、强度、干涉或可制造性。若开孔未额外切除材料，需人工核对重叠和相切情况。
+
+体验包里的 `examples/reviewed/` 保留了示例的审核结果。将外圆角从 5 mm 调到 6 mm，厚度保持 4 mm 后，实测体积为 19875.71 mm³。导入 `task.json` 可重新执行这次任务，`mount.drawing` 是二维草图，`mount.step` 和 `mount.stl` 是对应的实体与网格。源码中的 `examples/mount-task.json` 保留初始参数。
+
 ## 运行环境
 
-
 - 完整版支持旋转查看装配和新生成的零件。低内存设备可用 Drawing-2D.html，保留拉伸和 STEP、STL 导出，关闭三维预览。
-- 仅需要二维绘制或旧版板件功能时，可以单独复制 HTML。只有点击「生成实体」才加载约 9.7 MiB 的 Drawing-OCCT.js。请只使用可信构建生成的配套文件。
+- 仅需要二维绘制或旧版板件功能时，可以单独复制 HTML。首次执行建模任务时才加载约 9.7 MiB 的 Drawing-OCCT.js。请只使用可信构建生成的配套文件。
 - 需要 WebAssembly、Worker 和现代浏览器的流式解压支持。三维预览需要 WebGL 2。若浏览器禁用本地文件或 Worker，可把 HTML 和 Drawing-OCCT.js 单独放在一个目录，进入该目录运行 `python -m http.server 8000 --bind 127.0.0.1`，再访问 `http://127.0.0.1:8000/Drawing.html` 或轻量版。
 
 ### 将草图变成零件
@@ -104,17 +118,19 @@ cargo build --release --locked
 python -m pip install playwright psutil
 python -m playwright install chromium
 python scripts/review_test.py
+python scripts/build_review_test.py
 python scripts/desktop_test.py
 python scripts/smoke.py
 python scripts/sketch_test.py
 python scripts/agent_test.py
 python scripts/solid_test.py
+python scripts/build_review_memory.py
 python scripts/solid_memory.py
 python scripts/memory.py --agent
 python scripts/agent_soak.py
 python scripts/memory.py --extended
 ```
 
-最后四项按 Linux PSS 统计新启动的 Chromium 进程树。详见 BENCHMARK.md。原生测试覆盖几何、边界、网格闭合及串并行输出一致性。浏览器测试比较六个板件文件、草图样例与编辑后的草图是否和原生结果逐字节一致，并检查绘制、控制点、捕捉、图层和快捷键。GitHub Actions 配置了三平台原生构建及 Linux 浏览器测试，需将代码推送到启用 Actions 的仓库后才会远程执行。
+最后五项按 Linux PSS 统计新启动的 Chromium 进程树。详见 BENCHMARK.md。原生测试覆盖几何、边界、网格闭合及串并行输出一致性。浏览器测试比较六个板件文件、草图样例与编辑后的草图是否和原生结果逐字节一致，并检查绘制、控制点、捕捉、图层和快捷键。GitHub Actions 配置了三平台原生构建及 Linux 浏览器测试，需将代码推送到启用 Actions 的仓库后才会远程执行。
 
 基础组件许可见 THIRD_PARTY.txt，实体模块许可随构建输出至 OCCT-NOTICES.txt。

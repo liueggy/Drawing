@@ -946,3 +946,368 @@ body:not(.editing) main:has(aside.open) #canvas,
 .agentCard button {
   flex: 1 1 auto;
 }
+
+/* Compound sketch and solid proposal */
+#buildExamples,
+#buildViews,
+.buildHeading,
+.meshTitle,
+#buildSettings {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+#buildExamples {
+  margin: 0 0 10px;
+}
+#buildExamples button {
+  font-size: 12px;
+  color: #4945bd;
+  background: var(--tint);
+  padding: 0 9px;
+  height: 29px;
+  gap: 4px;
+}
+#buildExamples button:hover {
+  background: #e4e4ff;
+}
+#buildExamples svg {
+  width: 15px;
+}
+#buildRequest {
+  margin: 14px 16px 0 auto;
+  max-width: 89%;
+  padding: 10px 13px;
+  font-size: 13px;
+  line-height: 1.65;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  max-height: 76px;
+  flex: none;
+  user-select: text;
+}
+#buildCard {
+  flex: none;
+  max-height: 42%;
+  overflow: auto;
+  margin: 8px 16px 14px;
+  padding: 14px;
+  border: 1px solid #dce0f1;
+  border-radius: 12px;
+  background: linear-gradient(#fafaff, #fff);
+  box-shadow: 0 2px 6px #283b7507;
+  scrollbar-width: thin;
+}
+.buildHeading svg,
+.meshTitle svg {
+  color: var(--a);
+}
+.buildHeading strong {
+  font-size: 14px;
+}
+#buildStatus {
+  font-size: 11px;
+  margin-left: auto;
+  font-weight: 600;
+  color: #4b46ce;
+  background: #ebebff;
+  padding: 3px 8px;
+  border-radius: 5px;
+}
+#buildCard:is([data-state='failed'], [data-state='mismatch'], [data-state='dirty']) #buildStatus {
+  background: #fff0db;
+  color: #9e500d;
+}
+#buildSettings {
+  align-items: end;
+  margin: 10px 0 0;
+}
+#buildSettings label {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: #4c546f;
+}
+#buildSettings small {
+  font-size: 11px;
+  color: var(--mute);
+}
+#buildSettings input,
+#buildSettings button {
+  height: 32px;
+  margin: 4px 0 0;
+  border: 1px solid #dadfed;
+  background: white;
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 13px;
+}
+#buildSettings button {
+  font-size: 12px;
+  gap: 4px;
+  color: var(--a);
+}
+#buildSettings button svg {
+  width: 14px;
+}
+#buildDetails:not(:empty) {
+  margin-top: 11px;
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+}
+#buildDetails > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  line-height: 1.95;
+  font-size: 13px;
+  color: var(--mute);
+  gap: 6px;
+}
+#buildDetails b {
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  color: #252e4e;
+  user-select: text;
+}
+#buildNote {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #9c5016;
+}
+#buildCard:is([data-state='waiting'], [data-state='checking']) #buildNote {
+  color: var(--mute);
+}
+#buildViews {
+  margin-top: 10px;
+  background: #f1f2fa;
+  padding: 3px;
+  border-radius: 8px;
+}
+#buildViews button {
+  font-size: 12px;
+  flex: 1;
+  color: var(--mute);
+  height: 30px;
+}
+#buildViews button[aria-pressed='true'] {
+  color: var(--a);
+  background: #fff;
+  box-shadow: 0 1px 5px #28377918;
+  font-weight: 600;
+}
+#partPreview,
+#proposalMesh {
+  position: absolute;
+  inset: 0;
+}
+#partPreview {
+  z-index: 2;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at center, #fff5, transparent 85%),
+    radial-gradient(#cdd4e8 0.8px, transparent 1px) 0 0/20px 20px,
+    linear-gradient(155deg, #f6f8ff, #e9edf8);
+}
+#proposalMesh canvas {
+  display: block;
+}
+.meshTitle,
+#meshFit,
+#meshSize {
+  position: absolute;
+  font-size: 13px;
+}
+.meshTitle {
+  top: 22px;
+  left: 24px;
+  gap: 9px;
+  max-width: 68%;
+  pointer-events: none;
+}
+.meshTitle strong {
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.meshTitle span {
+  color: #925119;
+  font-size: 11px;
+  padding: 3px 8px;
+  background: #fff2db;
+  border-radius: 5px;
+  flex: none;
+}
+#meshFit,
+#meshSize {
+  background: white;
+  border: 1px solid var(--line);
+  box-shadow: 0 3px 11px #2d41620b;
+}
+#meshFit {
+  right: 20px;
+  top: 16px;
+}
+#meshSize {
+  pointer-events: none;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 20px;
+  border-radius: 9px;
+  color: #41478d;
+  font-weight: 550;
+}
+.review3d nav,
+.review3d #coords,
+.review3d #liveBadge,
+.review3d .floatbar {
+  display: none;
+}
+@media (max-height: 810px) {
+  #buildCard {
+    padding: 10px;
+    margin-block: 4px 7px;
+    max-height: 45%;
+  }
+  #buildDetails > div {
+    line-height: 1.58;
+    font-size: 12px;
+  }
+  #buildRequest {
+    margin-top: 7px;
+    padding-block: 6px;
+    max-height: 50px;
+  }
+  #agentPane .planHead,
+  .agentActions {
+    padding-block: 8px;
+  }
+  #planHint {
+    margin-bottom: 6px;
+  }
+  #buildSettings,
+  #buildViews {
+    margin-top: 5px;
+  }
+  #timeline {
+    min-height: 45px;
+  }
+}
+#checkedSolid:not([hidden]) {
+  display: flex;
+  flex: none;
+  gap: 7px;
+  align-items: center;
+  margin: 0 14px 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+  color: #3a4170;
+  background: #f7f8ff;
+}
+#checkedSolid strong {
+  margin-right: auto;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+#checkedSolid svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+#checkedSolid button {
+  height: 28px;
+  padding: 0 5px;
+  font-size: 12px;
+  gap: 4px;
+  color: var(--a);
+  background: white;
+  border: 1px solid var(--line);
+}
+.previewing #checkedSolid:not([hidden]) {
+  display: none;
+}
+.assistant #agentPane {
+  overflow-y: auto;
+}
+#buildCard {
+  flex-shrink: 1;
+}
+#agentPane:has(#buildCard:not([hidden])) #timeline {
+  flex: 1 1 85px;
+}
+@media (max-height: 810px) {
+  .assistant #agentPane .panelTitle {
+    height: 44px;
+  }
+  #agentPane:has(#buildCard:not([hidden])) #timeline {
+    flex-basis: 54px;
+  }
+  #buildRequest {
+    font-size: 12px;
+    margin-top: 6px;
+    max-height: 38px;
+  }
+  #agentPane .planHead {
+    padding-block: 6px;
+  }
+  #planSummary {
+    margin-block: 2px;
+  }
+  #planHint {
+    margin-bottom: 4px;
+  }
+  #timeline li button {
+    padding-block: 4px;
+  }
+}
+.previewing #agentPane.reviewChat #sketchChat {
+  display: block;
+  padding: 10px 16px 12px;
+  max-height: 30%;
+  order: 2;
+}
+.reviewChat #sketchChat .contextRow {
+  display: none;
+}
+.reviewChat #sketchUI {
+  margin: 0 0 8px;
+}
+.reviewChat #sketchUI p {
+  font-size: 12px;
+}
+.reviewChat:has(#sketchUI:not([hidden])) #buildRequest {
+  display: none;
+}
+.reviewChat:has(#sketchUI:not([hidden])) #timeline {
+  flex-basis: 52px;
+}
+#sketchChat:has(#sketchUI:not([hidden])) #buildExamples {
+  display: none;
+}
+@media (max-height: 810px) {
+  .reviewChat:has(#sketchUI:not([hidden])) #timeline {
+    display: none;
+  }
+  .reviewChat:has(#sketchUI:not([hidden])) #buildDetails {
+    display: none;
+  }
+  .reviewChat:has(#sketchUI:not([hidden])) #sketchChat {
+    max-height: 40%;
+  }
+  .reviewChat #buildCard {
+    margin-bottom: 4px;
+  }
+  .reviewChat #buildRequest {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .previewing #agentPane.reviewChat #sketchChat {
+    padding-block: 6px;
+  }
+}

@@ -45,6 +45,7 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: python scripts/smoke.py
       - run: python scripts/review_test.py
+      - run: python scripts/build_review_test.py
       - run: python scripts/desktop_test.py
       - run: python scripts/sketch_test.py
       - run: python scripts/agent_test.py

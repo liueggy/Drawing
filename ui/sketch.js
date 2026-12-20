@@ -27,7 +27,7 @@ const tools = {
   line: '指定起点和终点 · Shift 正交',
 }
 
-export function createSketch({ active, icons, notify, save, engine, extrude }) {
+export function createSketch({ active, icons, notify, save, engine, solid }) {
   const surface = $('sketch')
   let preview = null,
     revision = 0,
@@ -363,6 +363,7 @@ export function createSketch({ active, icons, notify, save, engine, extrude }) {
     $('redo').disabled = !redo.length
     active('snap', snap || points)
     active('grid', grid)
+    solid.syncDownloads(revision)
     refreshChat()
     if (numericOnly && $('measure')) {
       const current = doc[selected]
@@ -844,11 +845,25 @@ export function createSketch({ active, icons, notify, save, engine, extrude }) {
     if (view.doc.length) icons()
   }
   const refreshChat = createSketchChat({
-    extrude,
-    context: () => ({ revision, format, entities: doc, selection: selected, blocked: protect() }),
-    active: () => visible() && !preview && document.body.classList.contains('assistant'),
+    extrude: solid.preview,
+    context: () => {
+      const review = preview && agent.reviewing()
+      return {
+        revision,
+        format,
+        entities: review ? preview.doc : doc,
+        selection: review ? -1 : selected,
+        blocked: protect(),
+        ...(review || { measured: solid.measured(revision) }),
+      }
+    },
+    revise: (options) => agent.revise(options),
+    active: () =>
+      visible() && (!preview || agent.reviewing()) && document.body.classList.contains('assistant'),
   })
   const agent = createAgent({
+    solid,
+    refreshChat,
     enter,
     modeChanged() {
       if (!preview && visible()) setTool('select')

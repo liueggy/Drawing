@@ -1,3 +1,4 @@
+import { createBuildReview, taskOptions } from './build-review.js'
 import demo from '../examples/mount.json'
 import { format, readDoc } from './geometry.js'
 const $ = (id) => document.getElementById(id)
@@ -19,6 +20,8 @@ export function commands(engine, entities, mask, plan) {
 }
 
 export function createAgent({
+  solid,
+  refreshChat,
   modeChanged,
   enter,
   visible,
@@ -30,7 +33,9 @@ export function createAgent({
   update,
   end,
 }) {
+  const build = createBuildReview(solid, display)
   let plan = demo,
+    task = null,
     session = null,
     timer,
     invalidFile = false,
@@ -49,7 +54,20 @@ export function createAgent({
             ? 'waiting'
             : 'playing'
   function status() {
-    return { state: mode(), step: session?.done ?? 0, total: plan.steps.length, revision: inspect().revision }
+    const stage = build.state()
+    const state =
+      mode() === 'review' && stage && stage !== 'ready'
+        ? stage === 'checking'
+          ? 'checking'
+          : 'blocked'
+        : mode()
+    return {
+      state,
+      ...(stage ? { build: stage } : {}),
+      step: session?.done ?? 0,
+      total: plan.steps.length,
+      revision: inspect().revision,
+    }
   }
   function show() {
     if (!visible()) enter()
@@ -75,6 +93,7 @@ export function createAgent({
     pane.hidden = true
     active('agentBtn', false)
     badge.hidden = true
+    build.sync(false, mode() === 'review', session?.doc)
   }
   function rows() {
     const items = plan.steps.map((step, i) => {
@@ -90,13 +109,21 @@ export function createAgent({
     })
     timeline.replaceChildren(...items)
   }
+  function followStep() {
+    const row = timeline.children[(session?.done ?? 0) - 1]
+    timeline.scrollTop = row ? Math.max(0, row.offsetTop - (timeline.clientHeight - row.offsetHeight) / 2) : 0
+  }
+  new ResizeObserver(followStep).observe(timeline)
   function display() {
+    const review = mode() === 'review'
+    build.sync(!pane.hidden, review, session?.doc)
     const { state, step, total } = status()
-    const review = state === 'review',
-      running = state === 'playing' || state === 'waiting'
+    const running = state === 'playing' || state === 'waiting'
     const stateText = {
       idle: '准备就绪',
       review: '等待审核',
+      checking: '校验实体',
+      blocked: '待处理',
       paused: '已暂停',
       playing: '执行中',
       waiting: '等待新命令',
@@ -123,9 +150,12 @@ export function createAgent({
     $('demoPlan').hidden = !!session || (!invalidFile && plan === demo)
     $('cancelPlan').hidden = !session
     $('acceptPlan').hidden = !review
+    $('acceptPlan').disabled = state !== 'review'
+    $('buildExamples').hidden = !!session
+    $('savePlan').title = task ? '下载草图与拉伸任务' : '下载任务 JSON'
     $('speed').hidden = review || state === 'paused'
     $('exitAgent').hidden = $('importPlan').hidden = !!session
-    $('savePlan').disabled = invalidFile || !total || !!session?.stream
+    $('savePlan').disabled = invalidFile || !total || !!session?.stream || build.state() === 'dirty'
     const resetting = plan.steps.some((x) => x.command.op === 'clear')
     $('planHint').textContent =
       error ||
@@ -138,6 +168,11 @@ export function createAgent({
           : resetting
             ? '在副本上清空并重绘，确认后才替换原图。'
             : '先预览修改，确认后再写入草图。')
+    if (task && !error) {
+      $('planHint').textContent = review
+        ? (resetting ? '采纳会替换原图。' : '') + '采纳后可下载 STEP 和 STL。'
+        : '按计划绘制副本，再用 Open CASCADE 校验实体。'
+    }
     $('planHint').classList.toggle('error', !!error)
     for (let i = 0; i < total; i++) {
       const row = timeline.children[i]
@@ -145,9 +180,8 @@ export function createAgent({
       row.firstChild.disabled = !session
       row.firstChild.setAttribute('aria-current', i === step - 1 ? 'step' : 'false')
     }
-    const row = timeline.children[step - 1]
-    if (row) timeline.scrollTop = Math.max(0, row.offsetTop - timeline.clientHeight * 0.48)
-    else timeline.scrollTop = 0
+    followStep()
+    refreshChat()
     badge.hidden = !session || pane.hidden
     badge.querySelector('span').textContent =
       stateText + ' · ' + (step ? plan.steps[step - 1].label : total ? '原始草图' : plan.title)
@@ -232,9 +266,16 @@ export function createAgent({
     if (revision !== inspect().revision) throw Error('草图已更新，请重新读取')
     if (document.querySelector('dialog[open]')) throw Error('请先关闭对话框')
   }
-  function start(input, revision, paused = false, stream = false) {
+  function unpack(input) {
+    if (input?.format === 'drawing.task/1') {
+      taskOptions(input)
+      return { task: input, plan: input.plan }
+    }
+    return { task: null, plan: input }
+  }
+  function start(input, revision, paused = false, stream = false, request = '') {
     check(revision)
-    const copy = structuredClone(input)
+    const { task: nextTask, plan: copy } = unpack(structuredClone(input))
     const changes = stream ? [] : validate(copy)
     if (
       stream &&
@@ -246,6 +287,7 @@ export function createAgent({
       throw Error('任务名称无效')
     const doc = inspect().entities.slice()
     invalidFile = false
+    task = nextTask
     plan = input === demo ? demo : copy
     error = ''
     rows()
@@ -253,17 +295,19 @@ export function createAgent({
     const frame = changes.filter((c) => c.insert).map((c) => c.insert)
     if (!frame.length || plan.steps[0]?.command.op !== 'clear') frame.push(...doc)
     session = { doc, frame, changes, done: 0, paused, stream, focus: -1, revision }
+    if (task) build.begin(task, request)
     render(true)
     if (!stream) advance()
     return status()
   }
   function finish(apply) {
-    if (!session || (apply && mode() !== 'review')) return
+    if (!session || (apply && status().state !== 'review')) return
     if (apply && session.revision !== inspect().revision) throw Error('草图已更改，请取消预览')
     clearTimeout(timer)
     const wasStreaming = session.stream
     session = null
     end(apply)
+    build.end(apply)
     if (wasStreaming && !plan.steps.length) {
       plan = demo
       rows()
@@ -315,7 +359,7 @@ export function createAgent({
   window.DrawingAgent = Object.freeze({
     inspect: () => structuredClone(inspect()),
     status,
-    run: (input, revision) => start(input, revision),
+    run: (input, revision, request) => start(input, revision, false, false, request),
     connect,
     seek,
     pause,
@@ -339,14 +383,15 @@ export function createAgent({
   }
   $('agentBtn').onclick = () => (!pane.hidden && !session ? close() : show())
   $('exitAgent').onclick = close
-  $('playPlan').onclick = handle(() => (session ? resume() : start(plan, inspect().revision)))
-  $('nextStep').onclick = handle(() => (session ? advance() : start(plan, inspect().revision, true)))
+  $('playPlan').onclick = handle(() => (session ? resume() : start(task ?? plan, inspect().revision)))
+  $('nextStep').onclick = handle(() => (session ? advance() : start(task ?? plan, inspect().revision, true)))
   $('pausePlan').onclick = pause
   $('speed').onchange = schedule
   $('cancelPlan').onclick = () => finish(false)
   $('acceptPlan').onclick = handle(() => finish(true))
   $('demoPlan').onclick = () => {
     plan = demo
+    task = null
     invalidFile = false
     error = ''
     rows()
@@ -361,8 +406,9 @@ export function createAgent({
       if (f.size > 524288) throw Error('任务超过 512 KiB')
       const text = await f.text()
       if (session) return
-      const input = JSON.parse(text)
+      const { task: loaded, plan: input } = unpack(JSON.parse(text))
       validate(input)
+      task = loaded
       invalidFile = false
       plan = input
       error = ''
@@ -373,7 +419,15 @@ export function createAgent({
     }
     display()
   }
-  $('savePlan').onclick = () => save(JSON.stringify(plan, null, 2), 'drawing-plan.json')
+  $('savePlan').onclick = () =>
+    save(JSON.stringify(task ?? plan, null, 2), task ? 'drawing-task.json' : 'drawing-plan.json')
   rows()
-  return { show, close, leave, pause }
+  return {
+    show,
+    close,
+    leave,
+    pause,
+    reviewing: () => (mode() === 'review' ? build.context() : null),
+    revise: build.revise,
+  }
 }
