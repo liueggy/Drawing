@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drawing 图灵 · 传感器模组</title><style>/*STYLE*/</style></head>
+<body>
+<header>
+<div class="brand"><svg viewBox="0 0 34 34" width="31" height="31"><path fill="#069e91" d="M2 2h18l13 15H22l-6-7H9z"/><path fill="#00625e" d="M2 32h18l13-15H22l-6 7H9z"/><path fill="#13bfb0" d="M2 2l12 15L2 32z"/></svg>Drawing <b>图灵</b></div>
+<div class="project"><i data-lucide="folder-open"></i>环境传感器 <span id="saved">本地项目</span></div>
+<div class="space"></div><button id="load" title="打开参数文件"><i data-lucide="folder-input"></i><span>打开</span></button><input id="file" type="file" accept=".json,.drawing" hidden>
+<button id="save" title="保存为 .drawing 文件"><i data-lucide="save"></i><span>保存</span></button>
+<div class="sep"></div>
+<button id="tasks" title="导出任务"><i data-lucide="list-checks"></i><span>任务</span><b id="count"></b></button>
+<button id="export" class="primary"><i data-lucide="download"></i>导出</button>
+</header>
+<nav>
+<div class="group"><button id="undo" title="撤销 Ctrl+Z"><i data-lucide="undo-2"></i></button><button id="redo" title="重做 Ctrl+Shift+Z"><i data-lucide="redo-2"></i></button></div>
+<div class="sep"></div>
+<button id="rotate" title="拖动旋转"><i data-lucide="rotate-3d"></i>旋转</button>
+<button id="pan" title="拖动平移"><i data-lucide="hand"></i>平移</button>
+<button id="fit" title="适应窗口 F"><i data-lucide="scan"></i>适应</button>
+<div class="sep"></div>
+<button id="explode"><i data-lucide="layers"></i>分解</button>
+<button id="dims"><i data-lucide="ruler"></i>尺寸</button>
+<button id="grid"><i data-lucide="grid-3x3"></i>网格</button>
+<div class="space"></div>
+<button id="reset" title="恢复初始示例，支持撤销"><i data-lucide="rotate-ccw"></i>恢复示例</button>
+</nav>
+<main>
+<aside id="left">
+<div class="panelTitle">工程树<button id="showAll" title="显示全部板件"><i data-lucide="eye"></i></button></div>
+<div class="tree">
+<button id="expand"><i data-lucide="chevron-down"></i><i data-lucide="box"></i>传感器模组</button>
+<div id="parts"></div></div>
+<div class="space"></div>
+<div class="summary"><h3>装配信息</h3>
+<div>板件数量 <b>3 件</b></div><div>安装孔距 <b id="pitch"></b></div><div>装配高度 <b id="height"></b></div></div>
+</aside>
+<section class="stage">
+<div class="tabs"><button id="treeBtn" title="工程树"><i data-lucide="panel-left"></i></button><button id="assembly"><i data-lucide="box"></i>三维装配</button>
+<button id="draft"><i data-lucide="drafting-compass"></i>工程图</button>
+<div class="space"></div><button id="attrBtn" title="板件属性"><i data-lucide="sliders-horizontal"></i></button></div>
+<div id="canvas">
+<div id="scene"></div><div id="sheet" hidden></div>
+<div class="viewInfo" id="info"></div>
+<button id="iso" title="恢复轴测视角"><svg width="58" height="60" viewBox="0 0 60 62"><g stroke="#8aa0b4" stroke-linejoin="round"><path fill="#fff" d="M4 16L30 3 56 16 30 30Z"/><path fill="#e2eaf1" d="M4 16L30 30V59L4 44Z"/><path fill="#c4d6e3" d="M30 30L56 16V44L30 59Z"/></g><g fill="#334f65" font-size="10"><text x="25" y="20">上</text><text x="12" y="37">前</text><text x="39" y="37">右</text></g></svg></button>
+<div class="floatbar"><button id="minus" title="缩小"><i data-lucide="minus"></i></button><button id="percent" title="重置缩放">100%</button><button id="plus" title="放大"><i data-lucide="plus"></i></button>
+<div class="sep"></div><label for="explodeRange">分解距离</label><input id="explodeRange" type="range" min="0" max="32" value="18" step="1"></div>
+</div></section>
+<aside id="right">
+<div class="panelTitle">属性<button id="closeAttr" title="收起属性"><i data-lucide="panel-right-close"></i></button></div>
+<div id="params"></div>
+<div id="details"></div>
+</aside>
+</main>
+<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span>单位 mm</span><div class="sep"></div>Drawing 0.1</footer>
+<dialog id="dialog"><div class="panelTitle"><span id="dialogTitle"></span><button id="close" title="关闭"><i data-lucide="x"></i></button></div><div id="content"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<noscript>请在浏览器中启用 JavaScript。</noscript>
+<script>/*SCRIPT*/</script>
+</body></html>

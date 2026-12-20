@@ -1,0 +1,15 @@
+{
+  "name": "drawing-workbench",
+  "private": true,
+  "scripts": {
+    "build": "cargo build --locked --release --lib --target wasm32-unknown-unknown && node scripts/build.mjs"
+  },
+  "dependencies": {
+    "lucide": "0.545.0",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.11",
+    "prettier": "3.6.2"
+  }
+}
