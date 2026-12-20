@@ -1,4 +1,5 @@
 //! Mounting stack geometry. Millimetres, origin at the centre of the lower face.
+pub mod sketch;
 use serde::{Deserialize, Serialize};
 use std::{f64::consts::FRAC_PI_2, fmt::Write};
 
@@ -256,6 +257,54 @@ mod wasm {
     use super::*;
     use std::cell::RefCell;
     thread_local! {static BUFFER:RefCell<Vec<u8>>=const{ RefCell::new(Vec::new()) };}
+    use crate::sketch::{Entity, FORMAT, Kind, LIMIT, Sketch};
+    thread_local! {static ENTITIES: RefCell<Vec<Entity>>=const{RefCell::new(Vec::new())};}
+    #[unsafe(no_mangle)]
+    pub extern "C" fn sketch_start() {
+        ENTITIES.with_borrow_mut(Vec::clear);
+    }
+    #[unsafe(no_mangle)]
+    pub extern "C" fn sketch_add(
+        code: usize,
+        layer: usize,
+        x: f64,
+        y: f64,
+        a: f64,
+        b: f64,
+    ) -> bool {
+        let kind = match code {
+            0 => Kind::Line,
+            1 => Kind::Rect,
+            2 => Kind::Circle,
+            _ => return false,
+        };
+        let e = Entity {
+            kind,
+            layer,
+            x,
+            y,
+            a,
+            b,
+        };
+        ENTITIES.with_borrow_mut(|list| {
+            if list.len() >= LIMIT || e.validate().is_err() {
+                return false;
+            }
+            list.push(e);
+            true
+        })
+    }
+    #[unsafe(no_mangle)]
+    pub extern "C" fn sketch_finish() -> i32 {
+        let entities = ENTITIES.take();
+        store(
+            Sketch {
+                format: FORMAT.into(),
+                entities,
+            }
+            .dxf(),
+        )
+    }
     // Single-threaded instance. JS copies the returned slice before the next call.
     #[unsafe(no_mangle)]
     pub extern "C" fn length() -> usize {
@@ -289,6 +338,9 @@ mod wasm {
             2 => m.stl(id),
             _ => m.part(id).map(|p| serde_json::to_vec(&p).unwrap()),
         };
+        store(result)
+    }
+    fn store(result: Result<Vec<u8>, String>) -> i32 {
         BUFFER.with_borrow_mut(|b| {
             let ok = result.is_ok();
             *b = result.unwrap_or_else(String::into_bytes);

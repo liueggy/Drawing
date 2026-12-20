@@ -1,0 +1,12 @@
+// Keep Pico's form and control modules separate from the workbench layout.
+@use 'settings' with ($theme-color: 'jade', $enable-responsive-typography: false);
+@use 'themes/default/styles';
+@use 'themes/default/light';
+@use 'content/button';
+@use 'forms/basics';
+@use 'forms/input-range';
+@use 'forms/checkbox-radio-switch';
+@use 'components/tooltip';
+@use 'utilities/reduce-motion';
+
+:root { @include light.theme; }

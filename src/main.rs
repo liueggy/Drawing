@@ -77,6 +77,14 @@ fn run() -> Result<()> {
     let s: Vec<_> = args.iter().map(String::as_str).collect();
     match s.as_slice() {
         ["sample"] => println!("{}", serde_json::to_string_pretty(&Model::default())?),
+        ["sketch", file, dest] => {
+            if fs::metadata(file)?.len() > 512 * 1024 {
+                return Err("sketch too large".into());
+            }
+            let s: drawing::sketch::Sketch = serde_json::from_slice(&fs::read(file)?)?;
+            let data = s.dxf()?;
+            fs::File::create_new(dest)?.write_all(&data)?;
+        }
         ["worker", json, index] => {
             let m = read_model(json)?;
             let i: usize = index.parse()?;
@@ -94,7 +102,7 @@ fn run() -> Result<()> {
             export(model, Path::new(dir), rest.first().unwrap_or(&"1").parse()?)?;
         }
         [] | ["--help"] => println!(
-            "Drawing · 图灵\ndrawing sample > design.json\ndrawing export design.json NEW_DIRECTORY [1|2]"
+            "Drawing · 图灵\ndrawing sample > design.json\ndrawing export design.json NEW_DIRECTORY [1|2]\ndrawing sketch panel.drawing panel.dxf"
         ),
         _ => return Err("invalid arguments, use drawing --help".into()),
     }

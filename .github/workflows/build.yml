@@ -43,6 +43,7 @@ jobs:
       - run: python -m pip install playwright
       - run: python -m playwright install --with-deps chromium
       - run: python scripts/smoke.py
+      - run: python scripts/sketch_test.py
       - uses: actions/upload-artifact@v4
         with:
           name: drawing-offline

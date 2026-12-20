@@ -67,7 +67,7 @@ function sleeve(group, x, y, z, r, R, h, color) {
   mesh(group, new T.RingGeometry(r + 0.03, r + 0.24, 40), material(0x895625), x, y, z + h + 0.015)
 }
 // Components on the preview PCB are decorative. Batch by colour to keep draw calls low.
-function components(g, p) {
+function components(g, p = null) {
   const pots = new Map(),
     silk = 0xcdeee5,
     black = 0x1f2630,
@@ -99,61 +99,65 @@ function components(g, p) {
       box(x + i * 2.35, y, 0, 1.42, 1.85, 0.85, i % 3 ? 0xb89064 : black)
     }
   }
-  for (let i = 0; i < 11; i++) {
-    const x = -21 + i * 2.1
-    box(x, -10.5, 0.03, 0.18, 11, 0.04, 0x45ab96)
-    box(x - 2, -17.9, 0.03, 0.17, 5.6, 0.04, 0x45ab96, -0.785)
-  }
-  for (const sign of [-1, 1])
-    for (let i = 0; i < 8; i++) box(0, sign * (13 + i * 0.77), 0.03, 55, 0.16, 0.04, 0x208773)
-  chip(-9, 0, 14, 12)
-  chip(-27, 3, 7, 6)
-  chip(8, -10, 6, 5)
-  label(g, 'MCU', -9, 0, 2.1, 7, 2.4, '#bbc4c8')
-  passive(-18, 13, 8)
-  passive(-31, -7, 4)
-  passive(2, 4, 3)
-  passive(-15, -14, 6)
-  passive(15, -14, 5)
-  const y = 5,
-    x = 21
-  box(x, y, 0, 22, 23, 1.4, 0x163d38)
-  for (let i = 0; i < 12; i++) {
-    for (const side of [-1, 1]) box(x + side * 10.8, y - 8 + i * 1.55, 0, 2, 0.8, 1.48, gold)
-  }
-  box(x, y - 0.8, 1.4, 17.5, 16, 2.3, silver, 0, true)
-  label(g, 'RF   2.4G', x, y, 3.78, 12, 3.8, '#43515d')
-  for (let i = 0; i < 5; i++) box(-27 + i * 2.15, 16, 0, 0.9, 5, 1, gold)
-  for (let i = 0; i < 4; i++) box(-25.95 + i * 2.15, 16 + (i % 2 ? 2 : -2), 0, 2.1, 0.9, 1, gold)
-  const front = -p.depth / 2
-  box(0, front + 3, 0, 10, 8, 3.6, silver, 0, true)
-  box(0, front - 1.02, 0.44, 8.7, 0.17, 2.65, black, 0, true)
-  box(0, front - 1.15, 1.5, 6.2, 0.25, 0.58, silver)
-  for (let i = 0; i < 6; i++) box(-3.2 + i * 1.28, front + 7.5, 0, 0.64, 2, 0.42, gold)
-  label(g, 'DRAWING   /   A1', -19, front + 6, 0.2, 18, 4, '#c3f5dd')
-  for (let i = 0; i < 7; i++) box(16 + i * 2.2, front + 6, 0, 1.35, 1.35, 0.21, gold)
-  // Thin tracks and via pads sit just above the solder mask.
-  for (const side of [1, -1])
-    for (let j = 0; j < 6; j++) {
-      const x = side * (p.width / 2 - 4 - j * 0.82)
-      const end = Math.min(19, p.depth / 2 - p.inset - 5)
-      box(x, 0, 0.015, 0.21, 2 * end, 0.028, 0x208373)
-      for (const dir of [-1, 1]) {
-        box((x + side * 24) / 2, dir * end, 0.015, Math.abs(x) - 24, 0.21, 0.028, 0x208373)
-      }
+  if (!p) {
+    for (let i = 0; i < 11; i++) {
+      const x = -21 + i * 2.1
+      box(x, -10.5, 0.03, 0.18, 11, 0.04, 0x45ab96)
+      box(x - 2, -17.9, 0.03, 0.17, 5.6, 0.04, 0x45ab96, -0.785)
     }
-  for (let i = 0; i < 8; i++) {
-    const x = 6 + i * 2.5
-    box(x, 19, 0.01, 1.25, 1.25, 0.09, gold)
-    box(x, 19, 0.105, 0.68, 0.68, 0.05, black)
+    for (const sign of [-1, 1])
+      for (let i = 0; i < 8; i++) box(0, sign * (13 + i * 0.77), 0.03, 55, 0.16, 0.04, 0x208773)
+    chip(-9, 0, 14, 12)
+    chip(-27, 3, 7, 6)
+    chip(8, -10, 6, 5)
+    label(g, 'MCU', -9, 0, 2.1, 7, 2.4, '#bbc4c8')
+    passive(-18, 13, 8)
+    passive(-31, -7, 4)
+    passive(2, 4, 3)
+    passive(-15, -14, 6)
+    passive(15, -14, 5)
+    const y = 5,
+      x = 21
+    box(x, y, 0, 22, 23, 1.4, 0x163d38)
+    for (let i = 0; i < 12; i++) {
+      for (const side of [-1, 1]) box(x + side * 10.8, y - 8 + i * 1.55, 0, 2, 0.8, 1.48, gold)
+    }
+    box(x, y - 0.8, 1.4, 17.5, 16, 2.3, silver, 0, true)
+    label(g, 'RF   2.4G', x, y, 3.78, 12, 3.8, '#43515d')
+    for (let i = 0; i < 5; i++) box(-27 + i * 2.15, 16, 0, 0.9, 5, 1, gold)
+    for (let i = 0; i < 4; i++) box(-25.95 + i * 2.15, 16 + (i % 2 ? 2 : -2), 0, 2.1, 0.9, 1, gold)
+    for (let i = 0; i < 8; i++) {
+      const x = 6 + i * 2.5
+      box(x, 19, 0.01, 1.25, 1.25, 0.09, gold)
+      box(x, 19, 0.105, 0.68, 0.68, 0.05, black)
+    }
+    for (const x of [-25, -20]) {
+      mesh(g, new T.CylinderGeometry(2.2, 2.2, 4.6, 24), material(black), x, -13, 2.3).rotation.x =
+        Math.PI / 2
+      mesh(g, new T.CircleGeometry(2.04, 28), material(silver), x, -13, 4.63)
+    }
+    label(g, 'U1', -19, 7, 0.08, 3, 2.1, '#dcfff5')
+    label(g, 'R8', -30, -11, 0.08, 3, 2.1, '#dcfff5')
+  } else {
+    const front = -p.depth / 2
+    box(0, front + 3, 0, 10, 8, 3.6, silver, 0, true)
+    box(0, front - 1.02, 0.44, 8.7, 0.17, 2.65, black, 0, true)
+    box(0, front - 1.15, 1.5, 6.2, 0.25, 0.58, silver)
+    for (let i = 0; i < 6; i++) box(-3.2 + i * 1.28, front + 7.5, 0, 0.64, 2, 0.42, gold)
+    label(g, 'DRAWING   /   A1', -19, front + 6, 0.2, 18, 4, '#c3f5dd')
+    for (let i = 0; i < 7; i++) box(16 + i * 2.2, front + 6, 0, 1.35, 1.35, 0.21, gold)
+    // Thin tracks and via pads sit just above the solder mask.
+    for (const side of [1, -1])
+      for (let j = 0; j < 6; j++) {
+        const x = side * (p.width / 2 - 4 - j * 0.82)
+        const end = Math.min(19, p.depth / 2 - p.inset - 5)
+        box(x, 0, 0.015, 0.21, 2 * end, 0.028, 0x208373)
+        for (const dir of [-1, 1]) {
+          box((x + side * 24) / 2, dir * end, 0.015, Math.abs(x) - 24, 0.21, 0.028, 0x208373)
+        }
+      }
+    mesh(g, new T.PlaneGeometry(12, 8), new T.MeshBasicMaterial({ color: 0x002f29 }), 0, front + 4, 0.02)
   }
-  for (const x of [-25, -20]) {
-    mesh(g, new T.CylinderGeometry(2.2, 2.2, 4.6, 24), material(black), x, -13, 2.3).rotation.x = Math.PI / 2
-    mesh(g, new T.CircleGeometry(2.04, 28), material(silver), x, -13, 4.63)
-  }
-  label(g, 'U1', -19, 7, 0.08, 3, 2.1, '#dcfff5')
-  label(g, 'R8', -30, -11, 0.08, 3, 2.1, '#dcfff5')
-  mesh(g, new T.PlaneGeometry(12, 8), new T.MeshBasicMaterial({ color: 0x002f29 }), 0, front + 4, 0.02)
   for (const [color, shapes] of pots) {
     mesh(g, mergeGeometries(shapes), material(color))
     shapes.forEach((x) => x.dispose())
@@ -250,11 +254,16 @@ export function scene(host, onSelect, onZoom) {
     fitSpan = Math.max(105, (params.depth * 0.62 + params.width * 0.28 + half * 1.7) * 1.23)
     resize()
   }
+  // These preview parts never change size or position. Detach them before
+  // disposing old board geometry and keep their textures/buffers alive.
+  const fixedComponents = new T.Group()
+  components(fixedComponents)
   function build(p, data, selected, off) {
     params = p
     parts = data
     active = selected
     hidden = off
+    fixedComponents.removeFromParent()
     dispose(model)
     dispose(shadow)
     shade(shadow, p.width, p.depth, 0, 0.28)
@@ -279,7 +288,10 @@ export function scene(host, onSelect, onZoom) {
           if (id === 2) sleeve(top, cx, cy, 0, p.hole / 2, 3.6, p.gap, 0xe6ad59)
           if (id === 1) sleeve(top, cx, cy, 0, p.hole / 2, 3.7, 0.15, 0xe9b853)
         }
-      if (id === 1) components(top, p)
+      if (id === 1) {
+        top.add(fixedComponents)
+        components(top, p)
+      }
       if (id === 0) {
         const glow = new T.PointLight(0xffffff, 620, 150, 2)
         glow.position.set(-p.width * 0.25, p.depth * 0.12, 52)

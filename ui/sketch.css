@@ -1,0 +1,399 @@
+:root {
+  --pico-primary: var(--a);
+  --pico-primary-background: var(--a);
+  --pico-primary-border: var(--a);
+  --pico-primary-focus: rgba(0, 126, 116, 0.15);
+  --pico-form-element-active-border-color: var(--a);
+  --pico-spacing: 10px;
+  --pico-form-element-spacing-vertical: 6px;
+  --pico-form-element-spacing-horizontal: 9px;
+  --pico-form-element-background-color: #fafcfe;
+  --pico-border-radius: 6px;
+  --pico-form-element-border-color: #d9e2e9;
+  --pico-range-thumb-color: var(--a);
+  --pico-switch-checked-background-color: var(--a);
+  --pico-form-element-focus-color: #e0f4f1;
+  --pico-typography-spacing-vertical: 0;
+}
+button:focus-visible,
+select:focus-visible,
+.value:focus-within {
+  outline: 2px solid #089787;
+  outline-offset: 1px;
+}
+button[data-tooltip] {
+  border-bottom: 0;
+}
+button {
+  line-height: 1.3;
+  transition-duration: 90ms;
+}
+.brand .lucide {
+  color: var(--a);
+  height: 30px;
+  width: 30px;
+}
+input,
+select,
+label {
+  margin-bottom: 0;
+}
+select {
+  background-color: white;
+  padding: 6px 30px 6px 10px;
+  background-position: center right 9px;
+  background-size: 13px;
+}
+#iso {
+  top: 15px;
+  height: 32px;
+  transform: none;
+  padding: 0 9px;
+  font-size: 12px;
+  color: #375368;
+  background: #ffffffd9;
+  box-shadow: 0 1px 4px #17344a1c;
+}
+#iso:hover {
+  background: white;
+}
+#canvas {
+  isolation: isolate;
+}
+#info {
+  font-size: 12px;
+}
+aside {
+  scrollbar-width: thin;
+}
+body:not(.editing) .sketchOnly,
+.editing
+  :is(
+    #rotate,
+    #explode,
+    #dims,
+    #params,
+    #details,
+    #scene,
+    #sheet,
+    #iso,
+    #explodeRange,
+    #rangeSep,
+    .floatbar label,
+    #info
+  ),
+.editing #left > :not(#sketchTree) {
+  display: none !important;
+}
+#sketch {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  overflow: hidden;
+  outline: none;
+  cursor: crosshair;
+  background: #f9fbfd;
+}
+#sketch svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#sketch[data-tool='select'] {
+  cursor: default;
+}
+#sketch[data-tool='pan'] {
+  cursor: grab;
+}
+#sketch[data-tool='pan']:active {
+  cursor: grabbing;
+}
+#sketchTree {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+#sketchTree section,
+#sketchProps section {
+  padding: 14px 15px;
+  border-bottom: 1px solid var(--line);
+}
+#sketchTree section {
+  padding: 10px;
+}
+.layerRow,
+.objectRow {
+  display: flex;
+  gap: 1px;
+  align-items: center;
+  border-radius: 6px;
+  margin: 2px 0;
+}
+.layerRow > button,
+.objectRow {
+  font-size: 13px;
+  padding: 0 6px;
+}
+.layerRow > button:first-child,
+.objectRow {
+  justify-content: flex-start;
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+}
+.layerRow > button:last-child,
+.layerRow > button:nth-child(2) {
+  color: var(--mute);
+}
+.layerRow .lucide {
+  width: 15px;
+}
+.layerRow.current {
+  color: var(--a);
+  background: #e5f5f3;
+}
+.layerRow.current button:first-child {
+  font-weight: 600;
+}
+.objectRow {
+  width: 100%;
+  height: 32px;
+}
+.objectRow > small {
+  margin-left: auto;
+  color: var(--mute);
+  font-size: 11px;
+}
+.objectRow .lucide {
+  width: 15px;
+}
+#objects {
+  overflow: auto;
+  flex: 1;
+  min-height: 72px;
+  scrollbar-width: thin;
+}
+.sk-note {
+  color: var(--mute);
+  font-size: 12px;
+  line-height: 1.75;
+  margin: 0;
+}
+#sketchProps h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#sketchProps h3 svg {
+  color: var(--a);
+}
+#sketchProps select {
+  width: 56%;
+  margin: 0;
+  font-size: 13px;
+}
+#sketchProps .switch {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 10px 0 4px;
+  font-size: 13px;
+}
+.switch input {
+  margin: 0;
+}
+#sketchProps .value {
+  flex-basis: 56%;
+}
+#sketchProps kbd {
+  font: 11px monospace;
+  background: #f4f7fa;
+  color: #33495c;
+  padding: 2px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+#coords {
+  font-variant-numeric: tabular-nums;
+  padding-right: 10px;
+}
+#remove:not(:disabled):hover {
+  color: #b63630;
+  background: #fff1ee;
+}
+#tools {
+  gap: 3px;
+}
+.editing #canvas {
+  background: #f9fbfd;
+}
+.editing .floatbar {
+  bottom: 17px;
+}
+.editing .floatbar button {
+  height: 32px;
+}
+#sketchProps .commands {
+  display: flex;
+  gap: 7px;
+}
+#sketchProps .commands button {
+  font-size: 13px;
+  border: 1px solid var(--line);
+  flex: 1;
+}
+@media (max-width: 1100px) {
+  nav {
+    font-size: 13px;
+    gap: 1px;
+    padding: 0 9px;
+  }
+  nav button {
+    padding: 0 6px;
+  }
+  nav .sep {
+    margin: 0 4px;
+  }
+}
+@media (max-width: 920px) {
+  .editing nav button {
+    font-size: 0;
+    gap: 0;
+    padding: 0 9px;
+  }
+  .editing nav .lucide {
+    width: 18px;
+    height: 18px;
+  }
+}
+@media (max-width: 790px) {
+  .tabs button {
+    padding: 0 9px;
+    gap: 4px;
+  }
+  #sketchProps select {
+    width: 58%;
+  }
+  .tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+@media (max-width: 520px) {
+  .tabs button {
+    font-size: 12px;
+    padding: 0 6px;
+  }
+  #coords {
+    font-size: 10px;
+    padding-right: 0;
+  }
+  .editing footer .sep,
+  .editing footer .version {
+    display: none;
+  }
+  #save::after,
+  #save::before {
+    display: none;
+  }
+  .editing nav {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 46px;
+    padding: 5px 6px;
+    gap: 1px;
+    justify-content: center;
+  }
+  .editing nav button {
+    padding: 0 8px;
+  }
+  .editing nav .space,
+  .editing nav .sep {
+    display: none;
+  }
+  .editing nav .group {
+    gap: 0;
+  }
+  .editing nav #tools {
+    order: -1;
+  }
+  .editing nav #tools {
+    width: 100%;
+    justify-content: center;
+  }
+  .editing nav #tools button {
+    font-size: 12px;
+    gap: 4px;
+    flex: 1;
+  }
+}
+.value small {
+  width: auto;
+  flex: none;
+  margin: 0;
+  line-height: 1.2;
+}
+.value input {
+  height: 33px;
+}
+#sketchProps .switch {
+  width: 100%;
+  cursor: pointer;
+  padding-block: 3px;
+}
+select:not([multiple]) {
+  background-image: var(--pico-icon-chevron);
+  background-repeat: no-repeat;
+}
+#sketchTree .panelTitle small {
+  font-size: 12px;
+  color: var(--mute);
+  font-weight: 400;
+}
+#sketchTree .panelTitle {
+  padding-right: 16px;
+}
+#sketchTree .layerRow span,
+.objectRow span {
+  display: flex;
+}
+#sketchTree .layerRow {
+  gap: 3px;
+}
+#sketchTree .objectRow {
+  padding-inline: 9px;
+}
+#sketchTree .objectRow.active {
+  color: #086b68;
+}
+#step,
+#entityLayer {
+  cursor: pointer;
+}
+#coords {
+  white-space: pre;
+}
+#sketchProps section {
+  padding: 17px;
+}
+#sketchProps section:last-child {
+  border-bottom: 0;
+}
+.tabs button:focus-visible {
+  outline-offset: -2px;
+}
+#tools button,
+#tools .lucide {
+  flex-shrink: 0;
+}
+@media (max-height: 660px) {
+  #sketchProps section {
+    padding-block: 10px;
+  }
+  #sketchTree section {
+    padding-block: 6px;
+  }
+  .field {
+    margin: 6px 0;
+  }
+}

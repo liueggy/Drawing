@@ -5,11 +5,13 @@
     "build": "cargo build --locked --release --lib --target wasm32-unknown-unknown && node scripts/build.mjs"
   },
   "dependencies": {
+    "@picocss/pico": "2.1.1",
     "lucide": "0.545.0",
     "three": "0.180.0"
   },
   "devDependencies": {
     "esbuild": "0.25.11",
-    "prettier": "3.6.2"
+    "prettier": "3.6.2",
+    "sass": "1.93.2"
   }
 }

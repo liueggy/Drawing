@@ -28,10 +28,28 @@ import {
   Cpu,
   Layers2,
   CheckCheck,
+  Boxes,
+  Axis3d,
+  Magnet,
+  Slash,
+  RectangleHorizontal,
+  Circle,
+  MousePointer2,
+  PenLine,
+  FilePlus2,
+  Copy,
+  Trash2,
+  LockKeyhole,
+  LockKeyholeOpen,
+  Keyboard,
 } from 'lucide'
+import { createSketch } from './sketch.js'
 import { scene } from './scene.js'
 const $ = (s) => document.getElementById(s)
 function icons() {
+  document.querySelectorAll('button[title]').forEach((b) => {
+    if (!b.textContent.trim() || b.querySelector('span')) b.setAttribute('aria-label', b.title)
+  })
   createIcons({
     icons: {
       FolderOpen,
@@ -62,6 +80,20 @@ function icons() {
       Cpu,
       Layers2,
       CheckCheck,
+      Boxes,
+      Axis3d,
+      Magnet,
+      Slash,
+      RectangleHorizontal,
+      Circle,
+      MousePointer2,
+      PenLine,
+      FilePlus2,
+      Copy,
+      Trash2,
+      LockKeyhole,
+      LockKeyholeOpen,
+      Keyboard,
     },
   })
   document.querySelectorAll('svg[data-lucide]').forEach((i) => i.removeAttribute('data-lucide'))
@@ -86,7 +118,10 @@ let off = [false, false, false],
   sheetZoom = 1,
   offset = [0, 0],
   timer
-const active = (id, v) => $(id).classList.toggle('active', v)
+const active = (id, v) => {
+  $(id).classList.toggle('active', v)
+  $(id).setAttribute('aria-pressed', v)
+}
 function notify(text) {
   $('toast').textContent = text
   $('toast').hidden = false
@@ -103,7 +138,7 @@ function compute(api, mode, id, args) {
   if (ptr < 0) throw Error(new TextDecoder().decode(bytes))
   return mode === 0 ? JSON.parse(new TextDecoder().decode(bytes)) : bytes.slice()
 }
-let engine
+let engine, sketch
 function checked(m) {
   if (!m || Object.keys(m).length !== 8 || !parameters(m).every(Number.isFinite))
     throw Error('参数文件内容不完整')
@@ -193,38 +228,45 @@ function properties() {
     '" ' +
     (k === 'pcb' ? 'disabled title="固定板厚"' : '') +
     '><small>mm</small></span></label>'
-  $('params').innerHTML =
-    '<section><h3><i data-lucide="box"></i>' +
-    names[part] +
-    '</h3>' +
-    field(keys[part]) +
-    '</section><section><h3>共用尺寸</h3>' +
-    ['width', 'depth', 'radius', 'gap'].map(field).join('') +
-    '</section><section><h3>安装孔 × 4</h3>' +
-    field('hole') +
-    field('inset') +
-    '</section>'
-  for (const input of $('params').querySelectorAll('input:not([disabled])')) {
-    input.onkeydown = (e) => {
-      if (e.key === 'Enter') input.blur()
-      if (e.key === 'Tab') {
-        const fields = Array.from($('params').querySelectorAll('input:not([disabled])'))
-        const next = fields[fields.indexOf(input) + (e.shiftKey ? -1 : 1)]
-        if (next) {
-          e.preventDefault()
-          input.blur()
-          $(next.id)?.focus()
+  // Keep focus and keyboard navigation intact when editing adjacent fields.
+  if ($('params').dataset.part === String(part)) {
+    for (const input of $('params').querySelectorAll('input:not([disabled])'))
+      input.value = model[input.id.slice(2)]
+  } else {
+    $('params').dataset.part = part
+    $('params').innerHTML =
+      '<section><h3><i data-lucide="box"></i>' +
+      names[part] +
+      '</h3>' +
+      field(keys[part]) +
+      '</section><section><h3>共用尺寸</h3>' +
+      ['width', 'depth', 'radius', 'gap'].map(field).join('') +
+      '</section><section><h3>安装孔 × 4</h3>' +
+      field('hole') +
+      field('inset') +
+      '</section>'
+    for (const input of $('params').querySelectorAll('input:not([disabled])')) {
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter') input.blur()
+        if (e.key === 'Tab') {
+          const fields = Array.from($('params').querySelectorAll('input:not([disabled])'))
+          const next = fields[fields.indexOf(input) + (e.shiftKey ? -1 : 1)]
+          if (next) {
+            e.preventDefault()
+            input.blur()
+            $(next.id)?.focus()
+          }
         }
       }
-    }
-    input.onchange = () => {
-      const k = input.id.slice(2),
-        v = input.valueAsNumber
-      try {
-        if (v !== model[k]) apply({ ...model, [k]: v })
-      } catch (error) {
-        input.value = model[k]
-        notify(error.message)
+      input.onchange = () => {
+        const k = input.id.slice(2),
+          v = input.valueAsNumber
+        try {
+          if (v !== model[k]) apply({ ...model, [k]: v })
+        } catch (error) {
+          input.value = model[k]
+          notify(error.message)
+        }
       }
     }
   }
@@ -337,6 +379,7 @@ function zoomText(z) {
   $('percent').textContent = Math.round(z * 100) + '%'
 }
 function view() {
+  if (sketch?.visible()) return
   $('scene').hidden = drawing
   $('sheet').hidden = !drawing
   $('iso').hidden = drawing
@@ -356,17 +399,19 @@ function view() {
   $('sheet').classList.toggle('grid', grid)
   $('explodeRange').hidden = drawing
   document.querySelector('.floatbar label').hidden = drawing
-  document.querySelector('.floatbar .sep').hidden = drawing
+  $('rangeSep').hidden = drawing
   $('hint').textContent = drawing ? '拖动平移 · 滚轮缩放' : '拖动旋转 · 滚轮缩放 · 右键平移'
   if (drawing) plot()
   else cad.resize()
 }
 function zoom(factor) {
+  if (sketch?.visible()) return sketch.zoom(factor)
   if (!drawing) return cad.zoom(factor)
   sheetZoom = factor ? Math.max(0.35, Math.min(6, sheetZoom * factor)) : 1
   transformSheet()
 }
 function fit() {
+  if (sketch?.visible()) return sketch.fit()
   if (!drawing) return cad.fit()
   offset = [0, 0]
   zoom(0)
@@ -408,13 +453,23 @@ $('showAll').onclick = () => {
   off.fill(false)
   render()
 }
+function returnToModel() {
+  if (!sketch?.visible()) return
+  sketch.leave()
+  $('projectName').textContent = '环境传感器'
+  $('saved').textContent = '本地项目'
+  $('undo').disabled = !undo.length
+  $('redo').disabled = !redo.length
+}
 $('assembly').onclick = () => {
+  returnToModel()
   drawing = false
   view()
   tree()
   icons()
 }
 $('draft').onclick = () => {
+  returnToModel()
   drawing = true
   view()
   tree()
@@ -426,6 +481,7 @@ $('rotate').onclick = () => {
   view()
 }
 $('pan').onclick = () => {
+  if (sketch?.visible()) return sketch.pan()
   pan = true
   cad?.pan(true)
   view()
@@ -437,6 +493,7 @@ $('dims').onclick = () => {
   $('draft').click()
 }
 $('grid').onclick = () => {
+  if (sketch?.visible()) return sketch.toggleGrid()
   grid = !grid
   cad?.grid(grid)
   view()
@@ -445,31 +502,43 @@ $('minus').onclick = () => zoom(0.8)
 $('plus').onclick = () => zoom(1.25)
 $('percent').onclick = () => zoom(0)
 $('undo').onclick = () => {
+  if (sketch?.visible()) return sketch.undo()
   if (undo.length) {
     redo.push(model)
     apply(undo.pop(), false)
   }
 }
 $('redo').onclick = () => {
+  if (sketch?.visible()) return sketch.redo()
   if (redo.length) {
     undo.push(model)
     apply(redo.pop(), false)
   }
 }
 $('reset').onclick = () => {
+  if (sketch?.visible()) return sketch.reset()
   off.fill(false)
   apply(initial)
   if (cad) distance(18)
   fit()
 }
-$('save').onclick = () => save(JSON.stringify(model, null, 2), '传感器模组.drawing')
+$('save').onclick = () =>
+  sketch?.visible() ? sketch.saveFile() : save(JSON.stringify(model, null, 2), '传感器模组.drawing')
 $('load').onclick = () => $('file').click()
 $('file').onchange = async (e) => {
   const f = e.target.files[0]
   if (!f) return
   try {
-    if (f.size > 65536) throw Error('文件过大')
-    apply(JSON.parse(await f.text()))
+    if (f.size > 524288) throw Error('文件过大')
+    const doc = JSON.parse(await f.text())
+    if (doc?.format === 'drawing.sketch/1') {
+      sketch.open(doc)
+      notify('已打开草图')
+      return
+    }
+    checked(doc)
+    returnToModel()
+    apply(doc)
     fit()
     notify('已打开参数文件')
   } catch (error) {
@@ -478,7 +547,8 @@ $('file').onchange = async (e) => {
   e.target.value = ''
 }
 document.addEventListener('keydown', (e) => {
-  if ($('dialog').open || e.target.tagName === 'INPUT') return
+  if ($('dialog').open || e.target.matches('input, select, textarea')) return
+  if (sketch?.visible() && sketch.key(e)) return
   const k = e.key.toLowerCase()
   if (e.ctrlKey || e.metaKey) {
     if (k === 'z' || k === 's' || k === 'y') {
@@ -587,6 +657,7 @@ function listJobs() {
   }
 }
 $('export').onclick = () => {
+  if (sketch?.visible()) return sketch.exportFile()
   listing = false
   modal('导出板件')
   $('content').innerHTML =
@@ -647,6 +718,7 @@ async function init() {
       drawing = true
       notify('当前浏览器未启用 WebGL 2，使用二维工程图')
     }
+  sketch = createSketch({ active, icons, notify, save, engine })
   render(true)
   refresh()
 }
