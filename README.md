@@ -1,12 +1,24 @@
-# Drawing 图灵 · 0.3.0
+# Drawing 图灵 · 0.4.0
 
-一个使用 Rust 几何内核的离线二维草图与参数化板件工作台。内置带开孔的面板草图，以及由上盖、主控板和底板组成的环境传感器装配示例。当前不包含约束求解、草图拉伸、电路设计、商业 CAD 联动或聊天助手。
+离线二维草图与实体建模工作台。Rust 管理文档、编辑命令和板件示例。草图拉伸通过 Replicad 调用开源的 Open CASCADE Technology。可用 Agent 预览绘制过程，应用草图后生成实体。
 
 ## 直接使用
 
-解压后用现代浏览器打开 Drawing.html。设备内存较小时可用 Drawing-2D.html，轻量版去掉了三维渲染器，保留相同的 Rust 内核、参数和文件导出。运行时不需要安装开发工具或访问网络。浏览器需支持 WebAssembly 和 Web Workers。三维视图需要 WebGL 2，不可用时显示二维图。
+先解压完整体验包，保留 Drawing-OCCT.js 和两个 HTML 在同一文件夹中。用现代浏览器打开 Drawing.html。首次进入时展示传感器装配。点击「二维草图」即可开始编辑，不需要联网或安装 CAD。
 
-如果浏览器禁用了本地 HTML 文件，可在支持本地服务的环境下将所需的 HTML 单独放入空目录，从该目录运行 `python -m http.server 8000 --bind 127.0.0.1`，再访问 `http://127.0.0.1:8000/Drawing-2D.html` 或 `http://127.0.0.1:8000/Drawing.html`。
+- 完整版支持旋转查看装配和新生成的零件。低内存设备可用 Drawing-2D.html，保留拉伸和 STEP、STL 导出，关闭三维预览。
+- 仅需要二维绘制或旧版板件功能时，可以单独复制 HTML。只有点击「生成实体」才加载约 9.7 MiB 的 Drawing-OCCT.js。请只使用可信构建生成的配套文件。
+- 需要 WebAssembly、Worker 和现代浏览器的流式解压支持。三维预览需要 WebGL 2。若浏览器禁用本地文件或 Worker，可把 HTML 和 Drawing-OCCT.js 单独放在一个目录，进入该目录运行 `python -m http.server 8000 --bind 127.0.0.1`，再访问 `http://127.0.0.1:8000/Drawing.html` 或轻量版。
+
+### 将草图变成零件
+
+1. 打开「二维草图」。可以先用内置面板，也可点击顶部 Agent，预览并应用显示屏安装板任务。
+2. 在轮廓层保留一个矩形或圆。开孔层支持矩形、圆形通孔和边缘缺口。辅助线层忽略。隐藏与锁定只控制显示和编辑，**拉伸会包含隐藏的轮廓与开孔**。开放线段请移到辅助线层。
+3. 点击「拉伸」，设置厚度和外圆角半径，点击「生成实体」。例如，内置面板可试 5 mm 厚、6 mm 外圆角。圆形轮廓将外圆角设为 0。零件从 Z=0 向正 Z 拉伸。厚度 0.1–1000 mm，外圆角须小于矩形短边的一半，非零半径最小为 0.01 mm。
+4. 计算时可关闭窗口继续编辑，从「任务」查看进度或取消。每次按提交时的草图计算，一次运行一个实体任务，可与原有板件导出同时执行。超时 45 秒自动终止。这里只保留最近一次成功结果，参数变化会提示重新生成。
+5. 生成后可直接下载 STEP 实体和二进制 STL 网格。完整版支持旋转、缩放、复位。STL 导入时选毫米，体积由精确实体计算。实体和拉伸参数目前未写入 .drawing，请分别保存草图和导出文件。
+
+内置面板的两个同心圆均位于开孔层，内圆不会重复扣除体积。界面会提示冗余开孔。每次最多处理 128 个开孔，只接受最终得到一个有效实体的情况。当前未处理任意闭合折线、约束求解、盲孔、多实体装配和加工验证。生产前请进行专业审图。
 
 ### Agent 实时绘图
 
@@ -49,14 +61,26 @@ cargo build --release --locked
 
 板件 .drawing 与 design.json 采用同一份八字段 JSON。独立草图使用 drawing.sketch/1 格式，sketch 命令将文件全部图层导出为 DXF，不覆盖已有文件。样例见 examples/sensor.drawing。工作进程数可选 1 或 2，默认 1。每个文件由独立子进程生成，先写临时文件再改名。各文件独立交付，批次整体不具备原子性。网页使用临时 Worker，与原生进程的故障隔离强度不同。
 
+### 使用命令行生成 STEP
+
+下列命令从源码目录运行。先执行 npm ci --ignore-scripts 和 cargo build --release --locked。第一个命令用 Rust 执行任务，第二个命令使用与浏览器相同的 Replicad 和 OCCT 模块，参数依次为草图文件、新目录、厚度、外圆角半径，单位为毫米。后两个参数默认值为 3 和 0。
+
+```sh
+./target/release/drawing apply - examples/mount.json mount.drawing
+node scripts/solid.mjs mount.drawing mount-output 3 0
+```
+
+结果文件为 mount-output/part.step 和 mount-output/part.stl。目录已存在时拒绝写入。标准输出给出体积、包围盒大小、无额外切除的开孔数和总开孔操作数。使用 npm run solid -- 也可以传入相同参数。
+
 ## 从源码构建
 
-原生和离线工作台共用 src/lib.rs，前端使用 JavaScript、Three.js、Lucide 和 Pico CSS 的部分模块。验证环境为 Rust 1.100.1、Node.js 24 和 Linux x86_64。工作台的构建脚本把 Wasm、前端资源与第三方声明打包到两个独立 HTML 中。
+Rust 命令行和离线工作台共用 src/lib.rs，前端使用 JavaScript、Three.js、Lucide 和 Pico CSS 的部分模块。验证环境为 Rust 1.100.1、Node.js 24 和 Linux x86_64。构建脚本生成两个 HTML、可选 CAD 内核文件及授权声明。依赖与换用兼容库的方法见 [OCCT.md](OCCT.md)。
 
 ```sh
 rustup target add wasm32-unknown-unknown
 npm ci --ignore-scripts
 npm run build
+node --test tests/solid.mjs
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
@@ -71,11 +95,13 @@ python -m playwright install chromium
 python scripts/smoke.py
 python scripts/sketch_test.py
 python scripts/agent_test.py
+python scripts/solid_test.py
+python scripts/solid_memory.py
 python scripts/memory.py --agent
 python scripts/agent_soak.py
 python scripts/memory.py --extended
 ```
 
-最后三项按 Linux PSS 统计新启动的 Chromium 进程树。详见 BENCHMARK.md。原生测试覆盖几何、边界、网格闭合及串并行输出一致性。浏览器测试比较六个板件文件、草图样例与编辑后的草图是否和原生结果逐字节一致，并检查绘制、控制点、捕捉、图层和快捷键。GitHub Actions 配置了三平台原生构建及 Linux 浏览器测试，需将代码推送到启用 Actions 的仓库后才会远程执行。
+最后四项按 Linux PSS 统计新启动的 Chromium 进程树。详见 BENCHMARK.md。原生测试覆盖几何、边界、网格闭合及串并行输出一致性。浏览器测试比较六个板件文件、草图样例与编辑后的草图是否和原生结果逐字节一致，并检查绘制、控制点、捕捉、图层和快捷键。GitHub Actions 配置了三平台原生构建及 Linux 浏览器测试，需将代码推送到启用 Actions 的仓库后才会远程执行。
 
-第三方依赖许可见 THIRD_PARTY.txt。
+基础组件许可见 THIRD_PARTY.txt，实体模块许可随构建输出至 OCCT-NOTICES.txt。

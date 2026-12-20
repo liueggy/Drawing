@@ -1,0 +1,153 @@
+import { viewSolid } from './solid-view.js'
+
+const $ = (id) => document.getElementById(id)
+const renderModel = LITE ? null : viewSolid
+const num = (n) => String(+n.toFixed(3))
+export function createSolid({ snapshot, refresh, save, notify }) {
+  const dialog = $('solidDialog'),
+    host = $('solidView')
+  let job = null,
+    result = null,
+    message = '',
+    viewer,
+    generation = 0
+  function release() {
+    generation++
+    viewer?.dispose()
+    viewer = null
+    host.hidden = true
+  }
+  async function showMesh() {
+    if (LITE || !result || !dialog.open || viewer) return
+    const token = ++generation
+    try {
+      const bytes = await result.stl.arrayBuffer()
+      if (token !== generation || !dialog.open) return
+      host.hidden = false
+      viewer = renderModel(host, bytes)
+    } catch {
+      host.hidden = true
+      $('solidWarning').textContent = '三维预览不可用，仍可下载实体文件。'
+    }
+  }
+  function update() {
+    const current = snapshot()
+    const valid = !current.busy
+    const changed =
+      result &&
+      (result.revision !== current.revision ||
+        result.thickness !== $('solidDepth').valueAsNumber ||
+        result.radius !== $('solidRadius').valueAsNumber)
+    for (const id of ['solidDepth', 'solidRadius']) $(id).disabled = !!job
+    $('solidRun').hidden = !!job
+    $('solidRun').disabled = !valid
+    $('solidStop').hidden = !job
+    $('solidRun').querySelector('span').textContent = result ? '重新生成' : '生成实体'
+    $('solidFiles').hidden = !result
+    $('solidStatus').textContent = job ? 'Open CASCADE 正在建模，可关闭窗口继续绘图。' : message
+    $('solidStatus').hidden = !job && !message
+    $('solidStatus').setAttribute('aria-busy', !!job)
+    const warnings = []
+    if (!valid) warnings.push('请先应用或取消 Agent 预览。')
+    if (changed) warnings.push('草图或参数已变更，下方文件仍对应上次结果。')
+    if (result) {
+      const { metrics } = result
+      $('solidMetrics').textContent = metrics.size.map(num).join(' × ') + ' mm'
+      $('solidVolume').textContent = num(metrics.volume) + ' mm³'
+      $('solidInfo').textContent = '厚度 ' + result.thickness + ' mm · 圆角 ' + result.radius + ' mm'
+      if (metrics.redundant) warnings.push(metrics.redundant + ' 个开孔未额外切除材料，请检查重叠或相切。')
+    }
+    $('solidWarning').textContent = warnings.join(' ')
+    if (result) showMesh()
+  }
+  function finish(task, output) {
+    if (task !== job) return
+    clearTimeout(task.timer)
+    task.loader.remove()
+    task.worker?.terminate()
+    if (task.url) URL.revokeObjectURL(task.url)
+    job = null
+    if (output.error) message = output.error
+    else {
+      release()
+      result = { ...output, revision: task.revision, thickness: task.thickness, radius: task.radius }
+      message = ''
+    }
+    update()
+    refresh()
+    if (!dialog.open) notify(output.error || '草图拉伸完成 · 在任务中心查看')
+  }
+  function start() {
+    if (job || snapshot().busy) return
+    if (!$('solidSettings').reportValidity()) return
+    const { sketch, revision } = snapshot()
+    const thickness = $('solidDepth').valueAsNumber,
+      radius = $('solidRadius').valueAsNumber
+    const loader = document.createElement('script')
+    const task = { loader, revision, thickness, radius }
+    job = task
+    message = ''
+    loader.src = './Drawing-OCCT.js'
+    loader.onerror = () =>
+      finish(task, { error: '未找到内核。请解压完整体验包，保留 HTML 同目录的 Drawing-OCCT.js。' })
+    loader.onload = () => {
+      if (task !== job) return
+      try {
+        task.url = URL.createObjectURL(loader.kernel)
+        delete loader.kernel
+        const packed = Uint8Array.fromBase64
+          ? Uint8Array.fromBase64(loader.packed)
+          : Uint8Array.from(atob(loader.packed), (c) => c.charCodeAt(0))
+        delete loader.packed
+        loader.remove()
+        task.worker = new Worker(task.url, { type: 'module' })
+        task.worker.onmessage = (e) => finish(task, e.data)
+        task.worker.onerror = () =>
+          finish(task, { error: '内核启动或计算失败，请检查浏览器的 WebAssembly 支持。' })
+        task.worker.postMessage({ sketch, thickness, radius, packed }, [packed.buffer])
+      } catch {
+        finish(task, { error: '请检查内核文件版本和浏览器的 Worker 支持。' })
+      }
+    }
+    task.timer = setTimeout(() => finish(task, { error: '计算超时，已终止本次任务。' }), 45000)
+    document.head.append(loader)
+    update()
+    refresh()
+  }
+  function open() {
+    dialog.showModal()
+    update()
+  }
+  $('solidOpen').onclick = open
+  $('solidClose').onclick = () => dialog.close()
+  dialog.onclose = release
+  $('solidFit').onclick = () => viewer?.reset()
+  $('solidDepth').oninput = $('solidRadius').oninput = update
+  $('solidSettings').onsubmit = (e) => {
+    e.preventDefault()
+    start()
+  }
+  $('solidStop').onclick = () => {
+    if (job) finish(job, { error: '已取消本次拉伸。' })
+  }
+  for (const ext of ['step', 'stl']) $('solid-' + ext).onclick = () => save(result[ext], '草图实体.' + ext)
+  return {
+    running: () => !!job,
+    listing(parent) {
+      if (!job && !result && !message) return false
+      const row = document.createElement('div')
+      row.className = 'job'
+      const openBtn = document.createElement('button')
+      openBtn.textContent = '查看'
+      openBtn.onclick = () => {
+        $('dialog').close()
+        open()
+      }
+      const state = document.createElement('small')
+      state.textContent = job ? '执行中' : message ? '已停止' : '完成'
+      row.append('草图拉伸 · STEP / STL', state, openBtn)
+      parent.append(row)
+      return true
+    },
+  }
+}

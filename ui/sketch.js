@@ -804,6 +804,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
       'snap',
       'reset',
       'blank',
+      'solidOpen',
       'duplicate',
       'remove',
       'undo',
@@ -872,6 +873,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
     },
   })
   return {
+    snapshotForSolid: () => ({ sketch: { format, entities: doc }, revision, busy: !!preview }),
     busy: () => !!preview,
     closePanel: agent.close,
     visible,

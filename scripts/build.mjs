@@ -1,3 +1,5 @@
+import { gzipSync } from 'node:zlib'
+import { fileURLToPath } from 'node:url'
 import { compile } from 'sass'
 import { build, transform } from 'esbuild'
 import { readFileSync as read, writeFileSync as write, mkdirSync } from 'node:fs'
@@ -41,3 +43,38 @@ for (const lite of [false, true]) {
     ),
   )
 }
+
+// Ship the optional engine as a separate, replaceable file. A classic script can
+// pass the worker source to a local file:// page without a server or a CDN.
+const worker = await build({
+  entryPoints: ['ui/solid-worker.js'],
+  bundle: true,
+  format: 'esm',
+  target: 'es2022',
+  minify: true,
+  external: ['node:module'],
+  write: false,
+  legalComments: 'inline',
+})
+const compressed = gzipSync(read(fileURLToPath(import.meta.resolve('replicad-opencascadejs/wasm'))), {
+  level: 9,
+})
+const source = worker.outputFiles[0].text
+write(
+  'dist/Drawing-OCCT.js',
+  `/* Replicad + Open CASCADE. See OCCT-NOTICES.txt. */
+document.currentScript.kernel=new Blob([${JSON.stringify(source)}],{type:"text/javascript"});
+document.currentScript.packed=${JSON.stringify(compressed.toString('base64'))};
+`,
+)
+const pkgs = ['replicad', 'replicad-opencascadejs', 'flatbush', 'opentype.js']
+write(
+  'dist/OCCT-NOTICES.txt',
+  text('OCCT.md') +
+    '\n' +
+    text('licenses/FreeType.txt') +
+    '\n' +
+    text('licenses/RapidJSON.txt') +
+    '\n' +
+    pkgs.map((n) => '\n' + n + '\n' + text('node_modules/' + n + '/LICENSE')).join('\n'),
+)

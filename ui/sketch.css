@@ -678,3 +678,163 @@ select:not([multiple]) {
     display: none;
   }
 }
+
+#solidOpen {
+  color: var(--a);
+  font-weight: 600;
+  border: 1px solid #aadbd4;
+}
+#solidDialog {
+  width: min(560px, 95vw);
+  max-height: 94dvh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#solidDialog .group {
+  gap: 8px;
+}
+#solidSettings {
+  padding: 17px 20px 20px;
+}
+#solidSettings small,
+#solidInfo {
+  color: var(--mute);
+  font-size: 12px;
+}
+.solidFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.solidFields input {
+  height: 36px;
+  margin-top: 5px;
+  background: white;
+}
+#solidSettings p,
+#solidWarning,
+#solidStatus {
+  margin: 12px 0 15px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
+#solidStatus,
+#solidWarning {
+  color: #915108;
+}
+#solidStatus[aria-busy='true'] {
+  color: var(--a);
+}
+#solidWarning:empty {
+  display: none;
+}
+#solidView {
+  position: relative;
+  background: radial-gradient(ellipse at 46% 36%, #fafcfe, #e5eef6);
+  height: clamp(180px, 32dvh, 330px);
+  overflow: hidden;
+}
+#solidView button {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  z-index: 1;
+  color: var(--mute);
+}
+#solidView small {
+  position: absolute;
+  bottom: 8px;
+  left: 14px;
+  font-size: 11px;
+  color: #536778;
+  pointer-events: none;
+}
+#solidFiles {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+#solidFiles .group {
+  flex-wrap: wrap;
+}
+#solidFiles button {
+  flex: 1;
+  background: var(--tint);
+  color: #06665c;
+  margin-top: 10px;
+  font-weight: 600;
+}
+#solidFiles button:hover {
+  background: #c7eae5;
+}
+#solidInfo {
+  margin-top: 3px;
+}
+#solidMetrics {
+  font-size: 15px;
+}
+@media (max-width: 520px) {
+  #solidSettings {
+    padding: 12px;
+  }
+  #solidSettings small {
+    font-size: 11px;
+  }
+  .editing nav button:not(#tools button) {
+    padding-inline: 6px;
+  }
+}
+#solidSettings button {
+  width: auto;
+  margin: 0;
+}
+#solidSettings > .group > small {
+  white-space: nowrap;
+}
+#solidSettings input {
+  margin-bottom: 0;
+}
+#solidSettings p {
+  margin-block: 9px;
+}
+#solidFiles .group button {
+  margin-top: 8px;
+}
+#solidFiles {
+  margin-bottom: 12px;
+}
+#solidSettings #solidStatus,
+#solidSettings #solidWarning {
+  margin-block: 8px;
+}
+#solidSettings #solidWarning:empty {
+  margin: 0;
+}
+@media (max-width: 430px) {
+  #solidSettings > .group > small {
+    font-size: 10px;
+    white-space: normal;
+  }
+  #solidSettings .primary {
+    padding-inline: 10px;
+  }
+  #solidFiles {
+    padding: 9px;
+  }
+  #solidMetrics {
+    font-size: 13px;
+  }
+  #solidFiles .group {
+    gap: 4px;
+  }
+  #solidView {
+    height: clamp(125px, 26dvh, 215px);
+  }
+  #solidSettings p {
+    font-size: 12px;
+  }
+}

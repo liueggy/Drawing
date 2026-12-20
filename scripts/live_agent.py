@@ -10,8 +10,14 @@ from playwright.sync_api import sync_playwright, Error
 
 def start_page(browser, html):
     page = browser.new_page(viewport={"width": 1360, "height": 860})
-    page.route("**/*", lambda r: r.fulfill(path=html, content_type="text/html")
-               if r.request.url == "http://localhost/" else r.abort())
+    def serve(route):
+        if route.request.url == "http://localhost/":
+            return route.fulfill(path=html, content_type="text/html")
+        kernel = Path(html).with_name("Drawing-OCCT.js")
+        if route.request.url == "http://localhost/Drawing-OCCT.js" and kernel.is_file():
+            return route.fulfill(path=kernel, content_type="text/javascript")
+        route.abort()
+    page.route("**/*", serve)
     page.goto("http://localhost/")
     page.wait_for_function("!!window.DrawingAgent")
     return page
@@ -82,7 +88,7 @@ def main():
 def persist(download):
     # Reserve a new file before writing. A repeated download must not replace a design.
     ext = Path(download.suggested_filename).suffix
-    if ext not in (".drawing", ".dxf", ".json", ".stl"):
+    if ext not in (".drawing", ".dxf", ".json", ".stl", ".step"):
         return
     source = download.path()
     for i in range(1, 10001):

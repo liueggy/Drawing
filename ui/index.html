@@ -31,6 +31,7 @@
 <button id="snap" class="sketchOnly" title="切换捕捉 S"><i data-lucide="magnet"></i>捕捉</button>
 <button id="grid"><i data-lucide="grid-3x3"></i>网格</button>
 <div class="space"></div>
+<button id="solidOpen" class="sketchOnly" title="草图拉伸 · STEP / STL"><i data-lucide="box"></i>拉伸</button>
 <button id="blank" class="sketchOnly" title="新建空白草图，可撤销"><i data-lucide="file-plus-2"></i>新建</button>
 <button id="reset" title="恢复当前文档的示例，可撤销"><i data-lucide="rotate-ccw"></i>恢复示例</button>
 </nav>
@@ -81,7 +82,27 @@
 <button id="cancelPlan" title="取消并恢复原图" hidden><i data-lucide="x"></i>取消</button>
 </div></div></aside>
 </main>
-<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.3</span></footer>
+<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.4</span></footer>
+<dialog id="solidDialog" aria-labelledby="solidTitle">
+<div class="panelTitle"><div class="group"><i data-lucide="box"></i><span id="solidTitle">草图拉伸</span></div><button id="solidClose" title="关闭窗口，保留后台任务"><i data-lucide="x"></i></button></div>
+<div id="solidView" hidden><button id="solidFit" title="恢复视角"><i data-lucide="scan"></i></button><small>拖动旋转 · 滚轮缩放</small></div>
+<form id="solidSettings">
+<div class="solidFields">
+<label>厚度 <small>mm</small><input type="number" min="0.1" max="1000" step="any" id="solidDepth" value="3" required></label>
+<label>外圆角半径 <small>mm</small><input type="number" min="0" max="50000" step="any" id="solidRadius" value="0" required></label>
+</div>
+<p>轮廓层放一个矩形或圆，开孔层切穿。包含隐藏图层，忽略辅助线。</p>
+<div id="solidStatus" role="status" hidden></div>
+<div id="solidWarning" role="status"></div>
+<div id="solidFiles" hidden>
+<div class="group"><strong id="solidMetrics"></strong><div class="space"></div><span id="solidVolume"></span></div>
+<div id="solidInfo"></div>
+<div class="group"><button type="button" id="solid-step"><i data-lucide="download"></i>STEP</button><button type="button" id="solid-stl"><i data-lucide="download"></i>STL</button></div>
+</div>
+<div class="group"><small>Open CASCADE · Replicad</small><div class="space"></div>
+<button type="submit" class="primary" id="solidRun"><i data-lucide="box"></i><span>生成实体</span></button>
+<button type="button" id="solidStop" hidden><i data-lucide="x"></i>取消计算</button></div>
+</form></dialog>
 <dialog id="dialog"><div class="panelTitle"><span id="dialogTitle"></span><button id="close" title="关闭"><i data-lucide="x"></i></button></div><div id="content"></div></dialog>
 <div id="toast" role="status" hidden></div>
 <noscript>请在浏览器中启用 JavaScript。</noscript>

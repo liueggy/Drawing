@@ -1,3 +1,4 @@
+import { createSolid } from './solid.js'
 import {
   createIcons,
   FolderOpen,
@@ -148,7 +149,7 @@ function compute(api, mode, id, args) {
   if (ptr < 0) throw Error(new TextDecoder().decode(bytes))
   return mode === 0 ? JSON.parse(new TextDecoder().decode(bytes)) : bytes.slice()
 }
-let engine, sketch
+let engine, sketch, solid
 function checked(m) {
   if (!m || Object.keys(m).length !== 8 || !parameters(m).every(Number.isFinite))
     throw Error('参数文件内容不完整')
@@ -559,7 +560,7 @@ $('file').onchange = async (e) => {
   }
 }
 document.addEventListener('keydown', (e) => {
-  if ($('dialog').open || e.target.matches('input, select, textarea')) return
+  if (document.querySelector('dialog[open]') || e.target.matches('input, select, textarea')) return
   if (sketch?.visible() && sketch.key(e)) return
   const k = e.key.toLowerCase()
   if (e.ctrlKey || e.metaKey) {
@@ -581,7 +582,8 @@ const workerCode =
   ';onmessage=async({data:d})=>{try{const {instance}=await WebAssembly.instantiate(d.wasm);const b=compute(instance.exports,d.mode,d.part,d.args);postMessage(b,[b.buffer])}catch(e){postMessage(String(e))}}'
 const workerUrl = URL.createObjectURL(new Blob([workerCode], { type: 'text/javascript' }))
 function refresh() {
-  const pending = jobs.filter((j) => j.state === '等待' || j.state === '执行中').length
+  const pending =
+    (solid?.running() ? 1 : 0) + jobs.filter((j) => j.state === '等待' || j.state === '执行中').length
   $('count').textContent = pending ? String(pending) : ''
   $('status').textContent = pending ? '后台任务 ' + pending : '就绪'
   if (listing && $('dialog').open) listJobs()
@@ -627,7 +629,7 @@ $('tasks').onclick = () => {
 function listJobs() {
   const c = $('content')
   c.innerHTML = '<p>并发上限 ' + parallel + ' · 保留最近 12 项，关闭页面前请下载结果。</p>'
-  if (!jobs.length) c.innerHTML += '<p>暂无任务。点击「导出」生成板件文件。</p>'
+  if (!solid?.listing(c) && !jobs.length) c.innerHTML += '<p>暂无任务。点击「导出」生成板件文件。</p>'
   for (const j of [...jobs].reverse()) {
     const row = document.createElement('div')
     row.className = 'job'
@@ -731,6 +733,7 @@ async function init() {
       notify('当前浏览器未启用 WebGL 2，使用二维工程图')
     }
   sketch = createSketch({ active, icons, notify, save, engine })
+  solid = createSolid({ snapshot: sketch.snapshotForSolid, save, refresh, notify })
   render(true)
   refresh()
 }

@@ -217,7 +217,7 @@ export function createAgent({ enter, visible, active, notify, save, inspect, val
   function check(revision) {
     if (session) throw Error('已有任务正在预览')
     if (revision !== inspect().revision) throw Error('草图已更新，请重新读取')
-    if ($('dialog').open) throw Error('请先关闭对话框')
+    if (document.querySelector('dialog[open]')) throw Error('请先关闭对话框')
   }
   function start(input, revision, paused = false, stream = false) {
     check(revision)
