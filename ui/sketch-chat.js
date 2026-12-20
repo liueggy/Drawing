@@ -1,6 +1,7 @@
+import { panelPlan } from './panel-plan.mjs'
 import mount from '../examples/mount.json'
 import { channel, program } from './dialogue.js'
-import { names, shift, round } from './geometry.js'
+import { names, shift, round, bounds, layers } from './geometry.js'
 const $ = (id) => document.getElementById(id)
 
 function refineBuild(phrase, { extrude, expectedSize }) {
@@ -58,6 +59,8 @@ function localSketch({ selection: index, entities, text, measured, review }) {
   const edits = solid ? phrase.slice(0, solid.index).replace(/[,，;；]$/, '') : phrase
   if (/^(绘制|生成|创建)?显示屏安装板$/.test(edits))
     return extrude ? { plan: mount, extrude, expectedSize: [100, 60, extrude.thickness] } : { plan: mount }
+  const panel = panelPlan(edits, extrude)
+  if (panel) return panel
   if (!entity) throw Error('请在画布中点选一个图元，也可输入「拉伸」生成实体。')
   const steps = []
   const phrases = edits.split(/[,，;；]?(?:然后|再)|[,，;；]/)
@@ -75,7 +78,16 @@ function localSketch({ selection: index, entities, text, measured, review }) {
           '下移 2 mm',
         ]),
       }
-    if (move) {
+    if (/^(?:水平|垂直)?居中$/.test(phrase)) {
+      const profiles = entities.filter((e) => e.layer === 0 && e.kind !== 'line')
+      if (profiles.length !== 1 || entity.layer === 0) throw Error('请选择开孔或辅助线，并保留一个外轮廓。')
+      const ref = bounds(profiles),
+        item = bounds([entity])
+      const dx = phrase === '垂直居中' ? 0 : (ref.l + ref.r - item.l - item.r) / 2
+      const dy = phrase === '水平居中' ? 0 : (ref.t + ref.b - item.t - item.b) / 2
+      if (!round(dx) && !round(dy)) throw Error('已在中心线上。')
+      command = { op: 'replace', index, entity: shift(entity, dx, dy) }
+    } else if (move) {
       const d = Number(move[2])
       const [dx, dy] = { 上: [0, d], 下: [0, -d], 左: [-d, 0], 右: [d, 0] }[move[1]]
       command = { op: 'replace', index, entity: shift(entity, dx, dy) }
@@ -117,6 +129,10 @@ export function createSketchChat({ context, active, extrude, revise }) {
     input.focus()
     input.select()
   }
+  $('customPanel').onclick = () =>
+    suggest('绘制 120 × 80 mm 安装板，孔径 4 mm，边距 8 mm，开窗 54 × 28 mm，拉伸 5 mm，圆角 6 mm')
+  $('centerSelection').onclick = () => suggest('居中')
+  $('moveSelection').onclick = () => suggest('移动')
   $('exampleMount').onclick = () => suggest('绘制显示屏安装板，拉伸 4 mm，圆角 5 mm')
   $('exampleSelection').onclick = () => {
     const { entities, selection } = context()
@@ -139,7 +155,17 @@ export function createSketchChat({ context, active, extrude, revise }) {
       previous = id
     }
     const item = entities[selection]
-    $('exampleSelection').hidden = !item
+    $('exampleSelection').hidden = $('moveSelection').hidden = !item
+    $('centerSelection').hidden = !item || item.layer === 0
+    $('selectionLabel').textContent = item ? layers[item.layer] + ' ·' : '二维草图'
+    $('selectionSize').textContent = item
+      ? (item.kind === 'rect'
+          ? item.a + ' × ' + item.b
+          : item.kind === 'circle'
+            ? 'Ø ' + round(item.a * 2)
+            : round(Math.hypot(item.a - item.x, item.b - item.y))) + ' mm'
+      : entities.length + ' 个图元'
+    $('selectionInfo').inert = chat.busy()
     $('buildExamples').inert = chat.busy()
     $('selectedEntity').textContent = item
       ? names[item.kind] + ' ' + String(selection + 1).padStart(2, '0')
@@ -207,6 +233,12 @@ export function createSketchChat({ context, active, extrude, revise }) {
       if (context().review?.token === base.review?.token) $('sketchAnswer').textContent = e.message
     }
     refresh()
+  }
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault()
+      $('sketchChat').requestSubmit()
+    }
   }
   $('sketchChat').onsubmit = (e) => {
     e.preventDefault()

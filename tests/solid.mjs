@@ -38,3 +38,37 @@ test('protect against unsupported geometry and disconnected parts', () => {
   assert.throws(() => run([base, { ...base, x: 0, y: -40, a: 2, b: 80, layer: 1 }]), /分离/)
   assert.throws(() => run([base, ...Array(129).fill(hole)]), /128/)
 })
+
+import { panelPlan } from '../ui/panel-plan.mjs'
+
+test('custom panel geometry and rejection before preview', () => {
+  const { plan, expectedSize } = panelPlan('绘制120×80mm安装板，孔径4mm，边距8mm，开窗54×28mm', {
+    thickness: 5,
+    radius: 6,
+  })
+  assert.deepEqual(expectedSize, [120, 80, 5])
+  assert.equal(plan.steps[0].command.op, 'clear')
+  assert.equal(plan.steps.length, 7)
+  assert.equal(panelPlan('80x40安装板').plan.steps.length, 6)
+  for (const field of ['孔径4，边距2', '边距20', '开窗68×38', '孔径3，孔径4', '开窗12', '其他'])
+    assert.throws(() => panelPlan('80x40安装板，' + field))
+  assert.throws(() => panelPlan('80x40安装板，边距3', { thickness: 5, radius: 10 }))
+})
+
+test('OCCT sheet uses actual top edges, orthogonal views and physical units', async () => {
+  const { plan } = panelPlan('120×80安装板，孔径4，边距8，开窗54×28')
+  const sketch = plan.steps.slice(1).map((s) => s.command.entity)
+  const { svg, metrics } = run(sketch, 5, 6)
+  assert.equal(svg.type, 'image/svg+xml')
+  near(metrics.volume, 5 * (120 * 80 - 54 * 28 - 4 * Math.PI * 4 - (4 - Math.PI) * 36))
+  const sheet = await svg.text()
+  for (const id of ['XY', 'XZ', 'YZ', 'centres', 'axonometric']) assert.ok(sheet.includes('id="' + id + '"'))
+  assert.match(sheet, /width="[0-9.]+mm"/)
+  assert.match(sheet, /120 × 80 × 5 mm/)
+  assert.match(sheet, /4 × Ø4.*孔距 104 × 64/)
+  assert.doesNotMatch(sheet, /NaN|Infinity/)
+  const partial = await run([base, { ...hole, x: -50 }]).svg.text()
+  assert.doesNotMatch(partial, /孔距/)
+  const disk = await run([{ ...hole, layer: 0, x: 45, y: -21 }]).svg.text()
+  assert.match(disk, /10 × 10 × 3 mm/)
+})

@@ -114,6 +114,14 @@ export function createAgent({
     timeline.scrollTop = row ? Math.max(0, row.offsetTop - (timeline.clientHeight - row.offsetHeight) / 2) : 0
   }
   new ResizeObserver(followStep).observe(timeline)
+  let foldMode = ''
+  function fold(closed) {
+    timeline.hidden = closed
+    $('foldSteps').setAttribute('aria-expanded', !closed)
+    $('foldSteps').title = closed ? '展开绘图步骤' : '收起绘图步骤'
+    $('foldSteps').setAttribute('aria-label', $('foldSteps').title)
+  }
+  $('foldSteps').onclick = () => fold(!timeline.hidden)
   function display() {
     const review = mode() === 'review'
     build.sync(!pane.hidden, review, session?.doc)
@@ -128,7 +136,12 @@ export function createAgent({
       playing: '执行中',
       waiting: '等待新命令',
     }[state]
-    $('planTitle').textContent = plan.title
+    const group = !session ? 'idle' : review && task ? 'checked' : 'playing'
+    if (group !== foldMode) {
+      foldMode = group
+      fold(group !== 'playing')
+    }
+    $('planTitle').textContent = !session && plan === demo ? '示例 · ' + plan.title : plan.title
     $('planStatus').textContent = error ? '任务无效' : stateText
     $('planProgress').textContent = step + ' / ' + total
     $('progress').max = total || 1
@@ -157,22 +170,7 @@ export function createAgent({
     $('exitAgent').hidden = $('importPlan').hidden = !!session
     $('savePlan').disabled = invalidFile || !total || !!session?.stream || build.state() === 'dirty'
     const resetting = plan.steps.some((x) => x.command.op === 'clear')
-    $('planHint').textContent =
-      error ||
-      (review
-        ? resetting
-          ? '应用将替换原图，可整批撤销。'
-          : '应用后可整批撤销。'
-        : session
-          ? '预览中，原图尚未修改。'
-          : resetting
-            ? '在副本上清空并重绘，确认后才替换原图。'
-            : '先预览修改，确认后再写入草图。')
-    if (task && !error) {
-      $('planHint').textContent = review
-        ? (resetting ? '采纳会替换原图。' : '') + '采纳后可下载 STEP 和 STL。'
-        : '按计划绘制副本，再用 Open CASCADE 校验实体。'
-    }
+    $('planHint').textContent = error || (review && resetting ? '采纳将替换原图，可撤销。' : '')
     $('planHint').classList.toggle('error', !!error)
     for (let i = 0; i < total; i++) {
       const row = timeline.children[i]

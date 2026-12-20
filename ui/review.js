@@ -196,7 +196,7 @@ export function createReview({ read, checked, preview, commit, notify, history, 
     $('sendPrompt').hidden = request
     $('assemblyUI').inert = original || request
     $('selectedPart').textContent = selection().name
-    $('checks').hidden = original
+    $('checkSummary').hidden = original
     $('export').title = pending ? '采纳或放弃方案后即可导出' : '导出板件'
     $('suggestions').firstElementChild.hidden = selection().id === 'pcb'
 
@@ -245,10 +245,7 @@ export function createReview({ read, checked, preview, commit, notify, history, 
     }
     if (brief) {
       recall()
-      message(
-        String(brief).slice(0, 1200),
-        String(reply || '已更新装配方案。请对比原版，确认后采纳。').slice(0, 1200),
-      )
+      message(String(brief).slice(0, 1200), String(reply || '已更新方案。').slice(0, 1200))
     }
     draft = { base, next, id: ++serial, original: false }
     chat.clear()
@@ -273,7 +270,7 @@ export function createReview({ read, checked, preview, commit, notify, history, 
     chat.clear()
     revision++
     preview(base)
-    $('answer').textContent = '已放弃这次修改，保留原版。可以继续提出新的要求。'
+    $('answer').textContent = '已保留原版。'
     feedback()
     summary()
   }
@@ -281,7 +278,7 @@ export function createReview({ read, checked, preview, commit, notify, history, 
     saved = state
     chat.clear()
     revision++
-    message('', '当前尺寸已更新。可以继续调整参数，或切换到工程图复核孔位。')
+    message('', '尺寸已更新。')
     feedback()
     summary()
   }
@@ -294,10 +291,7 @@ export function createReview({ read, checked, preview, commit, notify, history, 
     const brief = $('brief').textContent
     draft = null
     commit(base, next)
-    message(
-      brief,
-      '已采纳方案 ' + String(id).padStart(2, '0') + '，可以导出或继续修改。需要恢复原版时，点击撤销。',
-    )
+    message(brief, '已采纳方案 ' + String(id).padStart(2, '0') + '，可导出。')
     notify('已采纳方案 · 可整批撤销')
   }
   $('newConversation').onclick = () => {
@@ -368,7 +362,7 @@ export function createReview({ read, checked, preview, commit, notify, history, 
     },
     begin() {
       if (saved === '已恢复') {
-        message('', '已恢复上次的装配设计。输入修改要求即可生成一份可对比的提案。')
+        message('', '已恢复上次的装配设计。')
         summary()
         return
       }
@@ -376,7 +370,7 @@ export function createReview({ read, checked, preview, commit, notify, history, 
         { width: 110, depth: 70, radius: 6, gap: 14 },
         revision,
         '尺寸改为 110 × 70 mm，圆角 6 mm，层间距改为 14 mm。',
-        '已同步调整三层板件，请复核以下尺寸。',
+        '三层板件已同步。',
       )
       $('brief').classList.add('example')
     },

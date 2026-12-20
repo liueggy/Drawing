@@ -11,9 +11,9 @@ async function main() {
   if ((await stat(file)).size > 524288) throw Error('草图文件过大')
   const params = inputs(JSON.parse(await readFile(file, 'utf8')), Number(thickness), Number(radius))
   const oc = await init({ print: () => {} })
-  const { step, stl, metrics } = generate(oc, params)
+  const { step, stl, svg, metrics } = generate(oc, params)
   await mkdir(out)
-  for (const [ext, blob] of Object.entries({ step, stl }))
+  for (const [ext, blob] of Object.entries({ step, stl, ...(svg && { svg }) }))
     await writeFile(join(out, 'part.' + ext), new Uint8Array(await blob.arrayBuffer()), { flag: 'wx' })
   console.log(JSON.stringify(metrics))
 }

@@ -22,13 +22,13 @@
 <div id="earlier"></div>
 <div id="brief" class="request"></div>
 <div class="reply">
-<div class="identity"><i data-lucide="sparkles"></i>Drawing Agent</div>
+
 <div id="answer" aria-live="polite"></div>
-<div id="checks">
+<details id="checkSummary"><summary>装配信息</summary><div id="checks">
 <div><i data-lucide="circle-check"></i><span id="checkParts"></span></div>
 <div><i data-lucide="circle-check"></i><span id="checkHoles"></span></div>
 <div><i data-lucide="circle-check"></i><span id="checkHeight"></span></div>
-</div>
+</div></details>
 </div>
 <div id="assemblyUI" class="agentCard" hidden></div>
 <section id="proposal">
@@ -41,7 +41,7 @@
 <div class="composerFoot">
 <div id="suggestions"><button data-suggest="加厚一点">加厚一点</button><button data-suggest="层间距增加 2 mm">增加层间距</button><button data-suggest="查看尺寸">查看尺寸</button></div>
 <form id="composer">
-<div class="contextRow"><span title="在画布点选板件，Agent 会收到这个选择"><i data-lucide="mouse-pointer-2"></i><b id="selectedPart"></b></span><small>在画布点选修改对象</small></div>
+<div class="contextRow"><span title="在画布点选板件，Agent 会收到这个选择"><i data-lucide="mouse-pointer-2"></i><b id="selectedPart"></b></span></div>
 <textarea id="prompt" rows="2" maxlength="1200" aria-label="设计要求" placeholder="描述想要的修改，例如「宽度改为 120 mm」"></textarea>
 <div class="composeRow"><button type="button" id="promptHelp" title="可用指令与示例"><i data-lucide="circle-question-mark"></i>指令示例</button>
 <div class="space"></div><button type="button" id="stopPrompt" title="停止请求" hidden>停止</button><button id="sendPrompt" class="primary" title="发送设计要求" type="submit"><i data-lucide="arrow-up"></i></button></div>
@@ -92,8 +92,10 @@
 <div id="canvas">
 <section id="partPreview" hidden aria-label="方案实体预览">
 <div id="proposalMesh"></div>
+<div id="proposalSheet" hidden></div>
+<select id="meshAngle" aria-label="实体视角" title="实体视角"><option value="iso">轴测</option><option value="top">俯视</option><option value="front">正视</option><option value="right">右视</option><option value="free" hidden>自由</option></select>
 <div class="meshTitle"><i data-lucide="box"></i><strong id="meshName"></strong><span>提案</span></div>
-<button id="meshFit" title="复位实体视角"><i data-lucide="scan"></i>复位</button>
+<button id="meshFit" title="复位视图"><i data-lucide="scan"></i></button>
 <div id="meshSize"></div>
 </section>
 <div id="sketch" class="sketchOnly" tabindex="0" aria-label="草图画布"></div><div id="scene"></div><div id="sheet" hidden></div>
@@ -115,10 +117,14 @@
 <div id="details"></div>
 </aside>
 <aside id="agentPane" hidden aria-label="Agent 草图助手">
-<div class="panelTitle"><div class="group"><i data-lucide="bot"></i>草图 Agent</div><button id="exitAgent" title="关闭助手，切换为手动编辑"><i data-lucide="pen-line"></i>手动编辑</button></div>
+<div class="panelTitle"><div class="group"><i data-lucide="bot"></i>草图 Agent<small id="sketchSource">本地</small></div><button id="exitAgent" title="关闭助手，切换为手动编辑"><i data-lucide="pen-line"></i>手动编辑</button></div>
+<section id="selectionInfo">
+<div class="selectionHeading"><i data-lucide="mouse-pointer-2"></i><strong id="selectionLabel"></strong><b id="selectedEntity"></b><b id="selectionSize"></b></div>
+<div id="selectionTools"><button id="moveSelection"><i data-lucide="hand"></i>移动</button><button id="centerSelection"><i data-lucide="scan"></i>居中</button><button id="exampleSelection"><i data-lucide="box"></i>修改后拉伸</button></div>
+</section>
 <div id="buildRequest" class="request" hidden></div>
 <div class="planHead">
-<div class="group"><strong id="planTitle"></strong><div class="space"></div><button id="demoPlan" title="恢复安装板示例任务"><i data-lucide="rotate-ccw"></i></button><button id="importPlan" title="导入 JSON 任务"><i data-lucide="folder-input"></i></button><input id="planFile" type="file" accept=".json" hidden><button id="savePlan" title="下载任务 JSON"><i data-lucide="download"></i></button></div>
+<div class="group"><button id="foldSteps" aria-controls="timeline" title="展开绘图步骤"><i data-lucide="chevron-down"></i></button><strong id="planTitle"></strong><div class="space"></div><button id="demoPlan" title="恢复安装板示例任务"><i data-lucide="rotate-ccw"></i></button><button id="importPlan" title="导入 JSON 任务"><i data-lucide="folder-input"></i></button><input id="planFile" type="file" accept=".json" hidden><button id="savePlan" title="下载任务 JSON"><i data-lucide="download"></i></button></div>
 <div class="group" id="planSummary"><span id="planStatus" role="status"></span><div class="space"></div><span id="planProgress"></span></div>
 <progress id="progress" max="10" value="0" aria-label="任务进度"></progress><input type="range" id="seekPlan" min="0" max="10" value="0" step="1" aria-label="回看任务步骤" title="拖动回看任务步骤" hidden>
 </div>
@@ -134,8 +140,9 @@
 <div id="buildDetails"></div>
 <p id="buildNote" role="status"></p>
 <div id="buildViews" role="group" aria-label="审核视图">
-<button id="reviewSketch"><i data-lucide="pen-line"></i>二维草图</button>
-<button id="reviewMesh"><i data-lucide="box"></i>实体预览</button>
+<button id="reviewSketch"><i data-lucide="pen-line"></i>草图</button>
+<button id="reviewSheet"><i data-lucide="drafting-compass"></i>三视图</button>
+<button id="reviewMesh"><i data-lucide="box"></i>实体</button>
 </div>
 </section>
 <div class="agentActions">
@@ -151,16 +158,17 @@
 <i data-lucide="box"></i><strong id="partDimensions"></strong>
 <button id="checked-step" title="下载当前实体 STEP"><i data-lucide="download"></i>STEP</button>
 <button id="checked-stl" title="下载当前实体 STL"><i data-lucide="download"></i>STL</button>
+<button id="checked-svg" title="下载三视图 SVG"><i data-lucide="download"></i>SVG</button>
 </div>
 <form id="sketchChat">
-<div class="contextRow"><span><i data-lucide="mouse-pointer-2"></i><b id="selectedEntity"></b></span><small id="sketchSource">本地</small></div>
-<div id="buildExamples"><button type="button" id="exampleMount"><i data-lucide="sparkles"></i>安装板建模示例</button><button type="button" id="exampleSelection">修改后拉伸</button></div>
+
+<div id="buildExamples"><button type="button" id="exampleMount"><i data-lucide="sparkles"></i>安装板示例</button><button type="button" id="customPanel"><i data-lucide="sliders-horizontal"></i>自定义安装板</button></div>
 <div id="sketchUI" class="agentCard" hidden></div>
 <div id="sketchAnswer" role="status"></div>
-<div class="group"><input id="sketchPrompt" maxlength="1200" autocomplete="off" aria-label="草图修改要求" placeholder="点选图元后输入修改要求"><button class="primary" id="askSketch" title="发送草图要求"><i data-lucide="arrow-up"></i></button><button type="button" id="stopSketch" hidden>停止</button></div>
+<div class="group"><textarea rows="1" id="sketchPrompt" maxlength="1200" autocomplete="off" aria-label="草图修改要求" placeholder="点选图元后输入修改要求"></textarea><button class="primary" id="askSketch" title="发送草图要求"><i data-lucide="arrow-up"></i></button><button type="button" id="stopSketch" hidden>停止</button></div>
 </form></aside>
 </main>
-<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.6</span></footer>
+<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.7</span></footer>
 <dialog id="examplesDialog"><div class="panelTitle">本地指令示例<button id="hideExamples" title="关闭"><i data-lucide="x"></i></button></div>
 <section><p>先点选板件，也可以直接指定板件名称。多个参数用逗号隔开，单位为毫米。
 </p><button>加厚一点</button><button>底板厚度改为 4 mm</button><p>点击示例填入输入框。</p>
@@ -183,7 +191,7 @@
 <div id="solidFiles" hidden>
 <div class="group"><strong id="solidMetrics"></strong><div class="space"></div><span id="solidVolume"></span></div>
 <div id="solidInfo"></div>
-<div class="group"><button type="button" id="solid-step"><i data-lucide="download"></i>STEP</button><button type="button" id="solid-stl"><i data-lucide="download"></i>STL</button></div>
+<div class="group"><button type="button" id="solid-step"><i data-lucide="download"></i>STEP</button><button type="button" id="solid-stl"><i data-lucide="download"></i>STL</button><button type="button" id="solid-svg" title="下载三视图 SVG"><i data-lucide="download"></i>SVG</button></div>
 </div>
 <div class="group"><small>Open CASCADE · Replicad</small><div class="space"></div>
 <button type="submit" class="primary" id="solidRun"><i data-lucide="box"></i><span>生成实体</span></button>

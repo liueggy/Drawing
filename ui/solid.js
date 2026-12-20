@@ -33,6 +33,7 @@ export function createSolid({ snapshot, refresh, save, notify }) {
   function syncDownloads(revision) {
     const current = result?.revision === revision
     $('checkedSolid').hidden = !current
+    $('checked-svg').hidden = !result?.svg
     if (current) $('partDimensions').textContent = result.metrics.size.map(num).join(' × ') + ' mm'
   }
   function update() {
@@ -57,6 +58,7 @@ export function createSolid({ snapshot, refresh, save, notify }) {
     if (!valid) warnings.push('请先应用或取消 Agent 预览。')
     if (changed) warnings.push('草图或参数已变更，下方文件仍对应上次结果。')
     if (result) {
+      $('solid-svg').hidden = !result.svg
       const { metrics } = result
       $('solidMetrics').textContent = metrics.size.map(num).join(' × ') + ' mm'
       $('solidVolume').textContent = num(metrics.volume) + ' mm³'
@@ -146,8 +148,9 @@ export function createSolid({ snapshot, refresh, save, notify }) {
   $('solidStop').onclick = () => {
     if (job) finish(job, { error: '已取消本次拉伸。' })
   }
-  for (const ext of ['step', 'stl']) {
-    const download = () => save(result[ext], '草图实体.' + ext)
+  for (const ext of ['step', 'stl', 'svg']) {
+    const download = () =>
+      result?.[ext] && save(result[ext], ext === 'svg' ? '三视图.svg' : '草图实体.' + ext)
     $('solid-' + ext).onclick = download
     $('checked-' + ext).onclick = () => {
       const current = snapshot()

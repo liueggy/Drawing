@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { STLLoader } from 'three/addons/loaders/STLLoader.js'
 
 // Display exactly the mesh exported by OCCT. Keep no render loop while idle.
-export function viewSolid(host, buffer) {
+export function viewSolid(host, buffer, onOrbit) {
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' })
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
   const scene = new T.Scene()
@@ -58,13 +58,15 @@ export function viewSolid(host, buffer) {
     renderer.setSize(w, h)
     draw()
   }
-  const reset = () => {
-    camera.position.set(2, -4, 4.6)
+  const reset = (angle = 'iso') => {
+    const axes = { iso: [2, -4, 4.6], top: [0, 0, 7], front: [0, -7, 0], right: [7, 0, 0] }
+    camera.position.set(...(axes[angle] || axes.iso))
     camera.zoom = 1
     controls.target.set(0, 0, 0)
     controls.update()
     fit()
   }
+  if (onOrbit) controls.addEventListener('start', onOrbit)
   reset()
   const observer = new ResizeObserver(fit)
   observer.observe(host)

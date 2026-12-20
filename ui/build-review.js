@@ -1,3 +1,4 @@
+import { viewSheet } from './sheet-view.js'
 import { viewSolid } from './solid-view.js'
 import { format } from './geometry.js'
 
@@ -46,7 +47,7 @@ export function createBuildReview(solid, changed) {
     viewer,
     generation = 0,
     token = 0,
-    show3D = false,
+    view = 'Sketch',
     warning = ''
   function release() {
     generation++
@@ -55,6 +56,7 @@ export function createBuildReview(solid, changed) {
     if (!panel.hidden && document.body.classList.contains('previewing'))
       $('hint').textContent = '预览副本 · 拖动画布平移 · 滚轮缩放'
     panel.hidden = true
+    delete panel.dataset.view
     document.body.classList.remove('review3d')
   }
   function settings() {
@@ -69,35 +71,45 @@ export function createBuildReview(solid, changed) {
     row.append(name, result)
     $('buildDetails').append(row)
   }
-  function showView(mesh) {
-    show3D = mesh
-    $('reviewSketch').setAttribute('aria-pressed', !mesh)
-    $('reviewMesh').setAttribute('aria-pressed', mesh)
-    if (!mesh) {
-      release()
+  function showView(next) {
+    view = next
+    for (const name of ['Sketch', 'Mesh', 'Sheet'])
+      $('review' + name).setAttribute('aria-pressed', view === name)
+    if (panel.dataset.view === view) return
+    release()
+    if (view === 'Sketch') return
+    const sheet = view === 'Sheet'
+    $('hint').textContent = sheet ? '拖动平移 · 滚轮缩放' : '拖动旋转 · 滚轮缩放 · 右键平移'
+    panel.hidden = false
+    panel.dataset.view = view
+    $('proposalSheet').hidden = !sheet
+    $('proposalMesh').hidden = $('meshAngle').hidden = $('meshSize').hidden = sheet
+    document.body.classList.add('review3d')
+    if (sheet) {
+      viewer = viewSheet($('proposalSheet'), output.svg)
       return
     }
-    $('hint').textContent = '拖动旋转 · 滚轮缩放 · 右键平移'
-    if (!panel.hidden) return
-    panel.hidden = false
-    document.body.classList.add('review3d')
+    $('meshAngle').value = 'iso'
     const token = ++generation
     output.stl
       .arrayBuffer()
       .then((bytes) => {
-        if (token === generation) viewer = renderMesh($('proposalMesh'), bytes)
+        if (token === generation)
+          viewer = renderMesh($('proposalMesh'), bytes, () => {
+            $('meshAngle').value = 'free'
+          })
       })
       .catch(() => {
         if (token !== generation) return
-        showView(false)
+        showView('Sketch')
         $('buildNote').hidden = false
-        $('buildNote').textContent = '当前设备无法显示三维预览，可核对草图和实测尺寸。'
+        $('buildNote').textContent = '三维预览不可用，可核对草图和实测尺寸。'
       })
   }
   function draw(visible, atEnd) {
     if (!task) return
     const calculating = state === 'checking'
-    const displayable = !!(visible && atEnd && output && renderMesh)
+    const displayable = !!(visible && atEnd && output && (renderMesh || output.svg))
     card.dataset.state = state
     $('buildStatus').textContent = {
       waiting: '等待草图',
@@ -111,6 +123,8 @@ export function createBuildReview(solid, changed) {
       atEnd || state === 'waiting' ? warning : '最终实体对应最后一步，请前往末尾查看。'
     $('buildNote').hidden = atEnd && !warning
     $('buildViews').hidden = !displayable
+    $('reviewSheet').hidden = !output?.svg
+    $('reviewMesh').hidden = !renderMesh
     $('buildDepth').disabled = $('buildRadius').disabled = calculating || !atEnd
     $('abortBuild').hidden = !calculating
     $('rebuild').hidden = calculating
@@ -120,7 +134,7 @@ export function createBuildReview(solid, changed) {
       if (!panel.hidden) release()
       return
     }
-    if (task.expectedSize) detail('目标尺寸', sizeText(task.expectedSize))
+    if (task.expectedSize && state !== 'ready') detail('目标尺寸', sizeText(task.expectedSize))
     if (output) {
       const { size, volume, operations } = output.metrics
       const sizeLabel = sizeText(size)
@@ -129,7 +143,7 @@ export function createBuildReview(solid, changed) {
       detail('开孔操作', operations + ' 次')
       $('meshSize').textContent = sizeLabel
     }
-    if (displayable) showView(show3D)
+    if (displayable) showView(view)
     else if (!panel.hidden) release()
   }
   function calculate() {
@@ -154,8 +168,9 @@ export function createBuildReview(solid, changed) {
           const { size, redundant } = result.metrics
           const mismatch = task.expectedSize?.some((v, i) => Math.abs(size[i] - v) > 0.01 + 1e-7)
           state = mismatch ? 'mismatch' : 'ready'
-          show3D = !!renderMesh
+          if (view !== 'Sheet' || !output.svg) view = renderMesh ? 'Mesh' : output.svg ? 'Sheet' : 'Sketch'
           warning = [
+            !result.svg ? '三视图暂不可用，仍可导出 STEP 和 STL。' : '',
             mismatch ? '外形与目标相差超过 0.01 mm，请调整参数或放弃重做。' : '',
             redundant ? redundant + ' 个开孔未额外切除材料，请复核重叠或相切。' : '',
             solid.hasResult() ? '采纳将替换上次实体文件。' : '',
@@ -198,11 +213,17 @@ export function createBuildReview(solid, changed) {
       changed()
     }
   $('abortBuild').onclick = () => cancel?.()
-  $('reviewSketch').onclick = () => showView(false)
-  $('reviewMesh').onclick = () => showView(true)
-  $('meshFit').onclick = () => viewer?.reset()
+  $('reviewSketch').onclick = () => showView('Sketch')
+  $('reviewMesh').onclick = () => showView('Mesh')
+  $('reviewSheet').onclick = () => showView('Sheet')
+  $('meshAngle').onchange = (e) => viewer?.reset(e.target.value)
+  $('meshFit').onclick = () => {
+    $('meshAngle').value = 'iso'
+    viewer?.reset()
+  }
   return {
     begin(input, request) {
+      view = 'Sketch'
       task = input
       task.extrude = taskOptions(input)
       state = 'waiting'

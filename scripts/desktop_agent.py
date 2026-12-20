@@ -104,7 +104,7 @@ async def connect(page, html, url, model):
 
 async def save_download(download):
     ext = Path(download.suggested_filename).suffix
-    if ext not in (".drawing", ".dxf", ".json", ".stl", ".step"):
+    if ext not in (".drawing", ".dxf", ".json", ".stl", ".step", ".svg"):
         return
     source = await download.path()
     for i in range(1, 10001):

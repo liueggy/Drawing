@@ -26,6 +26,10 @@ def check(browser, name, folder):
         page.wait_for_function("s=>DrawingAgent.status().build===s", arg=state, timeout=55000)
 
     q("#sketchTab").click()
+    expect(q("#timeline")).to_be_hidden()
+    q("#foldSteps").click()
+    expect(q("#timeline")).to_be_visible()
+    q("#foldSteps").click()
     q("#speed").select_option("120")
     send("宽度改为 48 mm，右移 2 mm，拉伸 4 mm，圆角 3 mm")
     wait_for("checking")
@@ -73,7 +77,24 @@ def check(browser, name, folder):
         q("#reviewMesh").click()
         expect(q("#proposalMesh canvas")).to_be_visible()
     else:
-        expect(q("#buildViews")).to_be_hidden()
+        expect(q("#reviewMesh")).to_be_hidden()
+    expect(q("#reviewSheet")).to_be_visible()
+    q("#reviewSheet").click()
+    image = q("#proposalSheet img")
+    expect(image).to_be_visible()
+    page.wait_for_function("document.querySelector('#proposalSheet img').naturalWidth > 0")
+    expect(q("#proposalMesh canvas")).to_have_count(0)
+    image.hover()
+    page.mouse.wheel(0, -180)
+    page.wait_for_function("document.querySelector('#proposalSheet img').getBoundingClientRect().width > document.querySelector('#proposalSheet').clientWidth")
+    q("#meshFit").click()
+    if name == "Drawing.html":
+        q("#reviewMesh").click()
+        expect(q("#proposalMesh canvas")).to_be_visible()
+        for angle in ["top", "front", "right", "iso"]:
+            q("#meshAngle").select_option(angle)
+            expect(q("#meshAngle")).to_have_value(angle)
+        expect(image).to_have_count(0)
     q("#seekPlan").press("Home")
     expect(q("#acceptPlan")).to_be_hidden()
     expect(q("#proposalMesh canvas")).to_have_count(0)
@@ -92,6 +113,10 @@ def check(browser, name, folder):
     with page.expect_download() as result:
         q("#checked-step").click()
     before = result.value.path().read_bytes()
+    with page.expect_download() as sheet:
+        q("#checked-svg").click()
+    svg = sheet.value.path().read_text()
+    assert "120 × 70 × 4 mm" in svg and 'id="YZ"' in svg
     assert b'MANIFOLD_SOLID_BREP' in before
     js("disconnect()")
     send("查看校验结果")
@@ -129,6 +154,21 @@ def check(browser, name, folder):
     assert updated['x'] == original["entities"][5]["x"] + 2 and updated['a'] == 48
     q("#undo").click()
     assert js('DrawingAgent.inspect().entities') == original['entities']
+    send("居中")
+    expect(q("#acceptPlan")).to_be_visible()
+    q("#acceptPlan").click()
+    assert js("DrawingAgent.inspect().entities[5].x") == -22.5
+    q("#undo").click()
+    send("绘制 120 × 80 mm 安装板，边距 2 mm，孔径 6 mm")
+    expect(q("#sketchAnswer")).to_contain_text("重叠")
+    q("#customPanel").click()
+    q("#sketchPrompt").press("Enter")
+    wait_for("ready")
+    expect(q("#buildDetails")).to_contain_text("120 × 80 × 5 mm")
+    q("#reviewSheet").click()
+    expect(image).to_be_visible()
+    q("#cancelPlan").click()
+    assert js("DrawingAgent.inspect().entities") == original["entities"]
     assert not errors, errors
     page.close()
 

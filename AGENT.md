@@ -85,7 +85,7 @@ DrawingAgent.run({
 
 ## 生成实体
 
-应用预览后，在「二维草图」点击「拉伸」生成 STEP 和 STL。也可让本地 Agent 先执行 Rust 的 apply 命令，再调用 `node scripts/solid.mjs mount.drawing mount-output 3 0`。后者需要源码和 npm 依赖，成功后输出 JSON 摘要。命令行的草图回放与实体导出分开执行，外部任务无法通过草图文件提供脚本或写入路径。
+应用预览后，在「二维草图」点击「拉伸」生成 STEP、STL 和三视图 SVG。也可让本地 Agent 先执行 Rust 的 apply 命令，再调用 `node scripts/solid.mjs mount.drawing mount-output 3 0`。后者需要源码和 npm 依赖，成功后输出 JSON 摘要及 part.step、part.stl，投影成功时还会生成 part.svg。命令行的草图回放与实体导出分开执行，外部任务无法通过草图文件提供脚本或写入路径。
 
 ## 文件协议 drawing.plan/1
 

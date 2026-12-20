@@ -1,3 +1,4 @@
+import { projectSheet } from './projection.mjs'
 // Adapter shared by the browser Worker and Node. All solid operations go to OCCT.
 import {
   drawRoundedRectangle,
@@ -88,5 +89,12 @@ export function generate(oc, { profile, cuts, thickness, radius }) {
   const step = part.blobSTEP()
   const stl = part.blobSTL({ binary: true, tolerance: 0.02, angularTolerance: 0.15 })
   if (step.size < 100 || stl.size <= 84) throw Error('内核未能完成文件导出')
-  return { step, stl, metrics: { volume, size, redundant, operations: cuts.length } }
+  // Keep the checked STEP and mesh usable even if HLR cannot project a face.
+  let svg = null
+  try {
+    svg = projectSheet(part, [min, max], profile.kind === 'rect')
+  } catch (error) {
+    console.warn('三视图生成失败', error)
+  }
+  return { step, stl, svg, metrics: { volume, size, redundant, operations: cuts.length } }
 }

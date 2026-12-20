@@ -118,6 +118,7 @@ header .sep {
   height: 28px;
   border-radius: 8px;
 }
+#sketchSource,
 #sourceTag {
   color: #74798d;
   font-size: 11px;
@@ -820,7 +821,16 @@ body:not(.editing) main:has(aside.open) #canvas,
   overflow: auto;
   flex: none;
 }
-#sketchChat input {
+#sketchPrompt {
+  field-sizing: content;
+  min-height: 36px;
+  max-height: 88px;
+  font-family: inherit;
+  line-height: 20px;
+  resize: none;
+  padding: 7px 10px;
+  border-radius: 8px;
+  color: var(--fg);
   font-size: 13px;
   margin: 0;
   min-width: 0;
@@ -1309,5 +1319,192 @@ body:not(.editing) main:has(aside.open) #canvas,
   }
   .previewing #agentPane.reviewChat #sketchChat {
     padding-block: 6px;
+  }
+}
+
+#proposalSheet {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #edf0f7;
+}
+#proposalSheet img {
+  width: 94%;
+  height: 82%;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 8px #27355716);
+}
+#meshAngle {
+  position: absolute;
+  top: 16px;
+  right: 62px;
+  width: 82px;
+  height: 34px;
+  font-size: 13px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 0 9px;
+  background-color: white;
+}
+#meshFit {
+  width: 34px;
+  padding: 0;
+}
+#checkedSolid button .lucide {
+  display: none;
+}
+#buildViews button {
+  padding: 0 4px;
+}
+
+/* Keep model context visible and disclose playback details on demand. */
+#answer {
+  margin-top: 18px;
+  font-size: 14px;
+}
+#checkSummary {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--mute);
+}
+#checkSummary summary {
+  cursor: pointer;
+  width: fit-content;
+}
+#selectionInfo {
+  margin: 20px 18px 10px;
+  flex: none;
+}
+.selectionHeading,
+#selectionTools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.selectionHeading svg {
+  color: var(--a);
+}
+.selectionHeading strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.selectionHeading #selectedEntity {
+  font-size: 14px;
+  font-weight: 550;
+}
+#selectionSize {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+#selectionTools {
+  margin-top: 12px;
+  gap: 5px;
+}
+#selectionTools button {
+  color: #505771;
+  font-size: 12px;
+  padding-inline: 9px;
+  height: 30px;
+  gap: 5px;
+  background: var(--soft);
+}
+#selectionTools button:hover {
+  color: var(--a);
+  background: var(--tint);
+}
+#selectionTools svg {
+  width: 15px;
+}
+.previewing #selectionInfo,
+#planHint:empty,
+#agentPane[data-state='idle'] :is(#planSummary, #progress) {
+  display: none;
+}
+#agentPane[data-state='idle'] .planHead {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-block: 10px 2px;
+}
+#agentPane[data-state='idle'] .planHead strong {
+  font-size: 13px;
+  font-weight: 550;
+  color: #4f5671;
+}
+#agentPane[data-state='idle'] .agentActions {
+  border-top: none;
+  padding-top: 7px;
+}
+#agentPane[data-state='idle'] #playPlan {
+  background: var(--tint);
+  color: var(--a);
+  box-shadow: none;
+  border: 0;
+}
+#agentPane[data-state='idle'] #playPlan:hover {
+  background: #e2e2ff;
+}
+#agentPane[data-state='idle'] #timeline {
+  flex: 0 1 35%;
+}
+#agentPane[data-state='idle'] #sketchChat {
+  margin-top: auto;
+}
+#foldSteps {
+  width: 22px;
+}
+#foldSteps[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+#agentPane:has(#timeline[hidden]) #buildCard {
+  margin-bottom: auto;
+  flex-shrink: 0;
+  max-height: 50%;
+}
+#agentPane:has(#timeline[hidden]) .agentActions {
+  margin-top: 10px;
+}
+#agentPane[data-state='idle'] .agentActions {
+  margin-top: 0;
+}
+#agentPane[data-state='idle']:has(#timeline[hidden]) .agentActions {
+  margin-top: 0;
+}
+#agentPane[data-state='idle'] .planHead {
+  padding-bottom: 0;
+}
+#sketchSource {
+  font-weight: 400;
+}
+#sketchChat .group {
+  align-items: end;
+}
+#selectionTools:has(> button:not([hidden])) {
+  display: flex;
+}
+#selectionTools:not(:has(> button:not([hidden]))) {
+  display: none;
+}
+#agentPane:has(#checkedSolid:not([hidden])):not(.previewing) #checkedSolid {
+  margin-top: 14px;
+}
+#agentPane .planHead strong {
+  font-size: 14px;
+}
+#agentPane:has(#buildCard:not([hidden])) #timeline:not([hidden]) {
+  min-height: 40px;
+}
+@media (max-height: 810px) {
+  #agentPane:has(#timeline[hidden]) #buildCard {
+    max-height: 45%;
+    flex-shrink: 1;
+  }
+  #agentPane:has(#timeline[hidden]) .agentActions {
+    margin-top: 4px;
   }
 }
