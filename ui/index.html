@@ -1,17 +1,71 @@
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Drawing 图灵 · 传感器模组</title><style>/*STYLE*/</style></head>
+<title>Drawing 图灵 · 设计工作台</title><style>/*STYLE*/</style></head>
 <body>
 <header>
-<div class="brand"><i data-lucide="boxes"></i>Drawing <b>图灵</b></div>
-<div class="project"><i data-lucide="folder-open"></i><span id="projectName">环境传感器</span> <span id="saved">本地项目</span></div>
+<div class="brand"><span><i data-lucide="boxes"></i></span>Drawing <b>图灵</b></div>
+<div class="project"><i data-lucide="folder-open"></i><span id="projectName">环境传感器模组</span> <span id="saved">本地项目</span></div>
 <div class="space"></div><button id="load" title="打开草图或装配参数"><i data-lucide="folder-input"></i><span>打开</span></button><input id="file" type="file" accept=".json,.drawing" hidden>
 <button id="save" aria-label="保存当前文档" data-tooltip="保存当前文档  Ctrl+S" data-placement="bottom"><i data-lucide="save"></i><span>保存</span></button>
 <div class="sep"></div>
-<button id="agentBtn" title="Agent 草图助手" aria-pressed="false"><i data-lucide="bot"></i><span>Agent</span></button>
-<button id="tasks" title="导出任务"><i data-lucide="list-checks"></i><span>任务</span><b id="count"></b></button>
+
+<button id="tasks" title="任务中心"><i data-lucide="list-checks"></i><span>任务</span><b id="count"></b></button>
 <button id="export" class="primary"><i data-lucide="download"></i>导出</button>
 </header>
+
+<main>
+<aside id="collab" aria-label="装配设计 Agent">
+<div class="chatHead"><span class="agentGlyph"><i data-lucide="sparkles"></i></span><strong>设计 Agent</strong><span id="sourceTag">本地</span><div class="space"></div>
+<button id="agentBtn" title="草图 Agent 任务" aria-pressed="false"><i data-lucide="workflow"></i></button>
+<button id="newConversation" title="新对话，保留当前设计"><i data-lucide="square-pen"></i></button></div>
+<div id="thread">
+<div id="earlier"></div>
+<div id="brief" class="request"></div>
+<div class="reply">
+<div class="identity"><i data-lucide="sparkles"></i>Drawing Agent</div>
+<div id="answer" aria-live="polite"></div>
+<div id="checks">
+<div><i data-lucide="circle-check"></i><span id="checkParts"></span></div>
+<div><i data-lucide="circle-check"></i><span id="checkHoles"></span></div>
+<div><i data-lucide="circle-check"></i><span id="checkHeight"></span></div>
+</div>
+</div>
+<div id="assemblyUI" class="agentCard" hidden></div>
+<section id="proposal">
+<div class="reviewTitle"><i data-lucide="git-pull-request"></i><strong id="reviewLabel">方案变更</strong><span id="reviewFlag">待审核</span></div>
+<div id="differences"></div>
+<div class="decision"><button id="decline" title="放弃本次方案并恢复原版"><i data-lucide="x"></i>放弃</button><button id="approve" class="primary"><i data-lucide="check"></i>采纳方案</button></div>
+</section>
+<p id="replyError" role="alert" hidden></p>
+</div>
+<div class="composerFoot">
+<div id="suggestions"><button data-suggest="加厚一点">加厚一点</button><button data-suggest="层间距增加 2 mm">增加层间距</button><button data-suggest="查看尺寸">查看尺寸</button></div>
+<form id="composer">
+<div class="contextRow"><span title="在画布点选板件，Agent 会收到这个选择"><i data-lucide="mouse-pointer-2"></i><b id="selectedPart"></b></span><small>在画布点选修改对象</small></div>
+<textarea id="prompt" rows="2" maxlength="1200" aria-label="设计要求" placeholder="描述想要的修改，例如「宽度改为 120 mm」"></textarea>
+<div class="composeRow"><button type="button" id="promptHelp" title="可用指令与示例"><i data-lucide="circle-question-mark"></i>指令示例</button>
+<div class="space"></div><button type="button" id="stopPrompt" title="停止请求" hidden>停止</button><button id="sendPrompt" class="primary" title="发送设计要求" type="submit"><i data-lucide="arrow-up"></i></button></div>
+</form>
+</div>
+</aside>
+<aside id="left"><section class="sketchOnly" id="sketchTree"></section>
+<div class="panelTitle">工程树<div class="group"><button id="showAll" title="显示全部板件"><i data-lucide="eye"></i></button><button id="hideTree" title="收起工程树"><i data-lucide="x"></i></button></div></div>
+<div class="tree">
+<button id="expand"><i data-lucide="chevron-down"></i><i data-lucide="box"></i>传感器模组</button>
+<div id="parts"></div></div>
+<div class="space"></div>
+<div class="summary"><h3>装配信息</h3>
+<div>板件数量 <b>3 件</b></div><div>安装孔距 <b id="pitch"></b></div><div>装配高度 <b id="height"></b></div></div>
+</aside>
+<section class="stage">
+<div class="tabs"><div class="workTabs"><button id="assembly"><i data-lucide="box"></i>三维装配</button>
+<button id="draft"><i data-lucide="drafting-compass"></i>工程图</button>
+<button id="sketchTab"><i data-lucide="pen-line"></i>二维草图</button>
+</div>
+<div class="space"></div>
+<div id="compare" role="group" aria-label="切换对比" hidden><button id="original">原版</button><button id="candidate">提案</button></div>
+<button id="treeBtn" title="工程树和图层"><i data-lucide="layers"></i></button>
+<button id="attrBtn" title="微调参数"><i data-lucide="sliders-horizontal"></i><span>微调</span></button></div>
 <nav>
 <div class="group"><button id="undo" title="撤销 Ctrl+Z"><i data-lucide="undo-2"></i></button><button id="redo" title="重做 Ctrl+Shift+Z"><i data-lucide="redo-2"></i></button></div>
 <div class="sep"></div>
@@ -35,24 +89,14 @@
 <button id="blank" class="sketchOnly" title="新建空白草图，可撤销"><i data-lucide="file-plus-2"></i>新建</button>
 <button id="reset" title="恢复当前文档的示例，可撤销"><i data-lucide="rotate-ccw"></i>恢复示例</button>
 </nav>
-<main>
-<aside id="left"><section class="sketchOnly" id="sketchTree"></section>
-<div class="panelTitle">工程树<button id="showAll" title="显示全部板件"><i data-lucide="eye"></i></button></div>
-<div class="tree">
-<button id="expand"><i data-lucide="chevron-down"></i><i data-lucide="box"></i>传感器模组</button>
-<div id="parts"></div></div>
-<div class="space"></div>
-<div class="summary"><h3>装配信息</h3>
-<div>板件数量 <b>3 件</b></div><div>安装孔距 <b id="pitch"></b></div><div>装配高度 <b id="height"></b></div></div>
-</aside>
-<section class="stage">
-<div class="tabs"><button id="treeBtn" title="工程树"><i data-lucide="panel-left"></i></button><button id="assembly"><i data-lucide="box"></i>三维装配</button>
-<button id="draft"><i data-lucide="drafting-compass"></i>工程图</button>
-<button id="sketchTab"><i data-lucide="pen-line"></i>二维草图</button>
-<div class="space"></div><button id="attrBtn" title="属性"><i data-lucide="sliders-horizontal"></i></button></div>
 <div id="canvas">
 <div id="sketch" class="sketchOnly" tabindex="0" aria-label="草图画布"></div><div id="scene"></div><div id="sheet" hidden></div>
 <div id="liveBadge" hidden><i data-lucide="bot"></i><span></span></div>
+<div id="partLabels" hidden>
+<button><i></i><span>上盖</span><small></small></button>
+<button><i></i><span>主控板</span><small></small></button>
+<button><i></i><span>底板</span><small></small></button>
+</div>
 <div class="viewInfo" id="info"></div>
 <button id="iso" title="恢复轴测视角"><i data-lucide="axis-3d"></i>轴测</button>
 <div class="floatbar"><button id="minus" title="缩小"><i data-lucide="minus"></i></button><button id="percent" title="重置缩放">100%</button><button id="plus" title="放大"><i data-lucide="plus"></i></button>
@@ -60,12 +104,12 @@
 <div class="sep" id="rangeSep"></div><label for="explodeRange">分解距离</label><input id="explodeRange" type="range" min="0" max="32" value="18" step="1"></div>
 </div></section>
 <aside id="right">
-<div class="panelTitle">属性<button id="closeAttr" title="收起属性"><i data-lucide="panel-right-close"></i></button></div>
+<div class="panelTitle">微调参数<button id="closeAttr" title="收起属性"><i data-lucide="panel-right-close"></i></button></div>
 <div id="sketchProps" class="sketchOnly"></div><div id="params"></div>
 <div id="details"></div>
 </aside>
 <aside id="agentPane" hidden aria-label="Agent 草图助手">
-<div class="panelTitle"><div class="group"><i data-lucide="bot"></i>草图助手</div><button id="exitAgent" title="关闭助手"><i data-lucide="x"></i></button></div>
+<div class="panelTitle"><div class="group"><i data-lucide="bot"></i>草图 Agent</div><button id="exitAgent" title="关闭助手，切换为手动编辑"><i data-lucide="pen-line"></i>手动编辑</button></div>
 <div class="planHead">
 <div class="group"><strong id="planTitle"></strong><div class="space"></div><button id="demoPlan" title="恢复安装板示例任务"><i data-lucide="rotate-ccw"></i></button><button id="importPlan" title="导入 JSON 任务"><i data-lucide="folder-input"></i></button><input id="planFile" type="file" accept=".json" hidden><button id="savePlan" title="下载任务 JSON"><i data-lucide="download"></i></button></div>
 <div class="group" id="planSummary"><span id="planStatus" role="status"></span><div class="space"></div><span id="planProgress"></span></div>
@@ -78,11 +122,25 @@
 <button id="playPlan" class="primary"><i data-lucide="play"></i><span>预览</span></button>
 <button id="pausePlan" title="暂停" hidden><i data-lucide="pause"></i>暂停</button>
 <button id="nextStep" title="执行下一步"><i data-lucide="step-forward"></i>单步</button>
-<button id="acceptPlan" class="primary" hidden><i data-lucide="check"></i>应用</button>
-<button id="cancelPlan" title="取消并恢复原图" hidden><i data-lucide="x"></i>取消</button>
-</div></div></aside>
+<button id="acceptPlan" class="primary" hidden><i data-lucide="check"></i>采纳方案</button>
+<button id="cancelPlan" title="取消并恢复原图" hidden><i data-lucide="x"></i>放弃</button>
+</div></div>
+<form id="sketchChat">
+<div class="contextRow"><span><i data-lucide="mouse-pointer-2"></i><b id="selectedEntity"></b></span><small id="sketchSource">本地</small></div>
+<div id="sketchUI" class="agentCard" hidden></div>
+<div id="sketchAnswer" role="status"></div>
+<div class="group"><input id="sketchPrompt" maxlength="1200" autocomplete="off" aria-label="草图修改要求" placeholder="点选图元后输入修改要求"><button class="primary" id="askSketch" title="发送草图要求"><i data-lucide="arrow-up"></i></button><button type="button" id="stopSketch" hidden>停止</button></div>
+</form></aside>
 </main>
-<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.4</span></footer>
+<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.5</span></footer>
+<dialog id="examplesDialog"><div class="panelTitle">本地指令示例<button id="hideExamples" title="关闭"><i data-lucide="x"></i></button></div>
+<section><p>先点选板件，也可以直接指定板件名称。多个参数用逗号隔开，单位为毫米。
+</p><button>加厚一点</button><button>底板厚度改为 4 mm</button><p>点击示例填入输入框。</p>
+<button>外形改为 120 × 72 mm，圆角改为 6 mm</button>
+<button>孔径改为 4 mm，孔边距改为 8 mm</button>
+<button>上盖厚度增加 0.5 mm，底板厚度改为 4 mm</button>
+<button>宽度增加 10 mm，深度减小 2 mm，层间距设为 15 mm</button>
+<p>本地模式支持以上 8 个装配参数。二维草图可导入任务，或接入外部 Agent。</p></section></dialog>
 <dialog id="solidDialog" aria-labelledby="solidTitle">
 <div class="panelTitle"><div class="group"><i data-lucide="box"></i><span id="solidTitle">草图拉伸</span></div><button id="solidClose" title="关闭窗口，保留后台任务"><i data-lucide="x"></i></button></div>
 <div id="solidView" hidden><button id="solidFit" title="恢复视角"><i data-lucide="scan"></i></button><small>拖动旋转 · 滚轮缩放</small></div>

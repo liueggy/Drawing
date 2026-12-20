@@ -1,14 +1,57 @@
 # 将 Agent 接到 Drawing
 
-## 先试一次
+## 使用自己的模型
 
-点击顶部 Agent 图标，选择「预览」。内置任务用 10 步生成一块 100 × 60 mm 显示屏安装板，四角开直径 3.2 mm 的孔，孔心离相邻边 7 mm。最后将窗口从 40 × 22 mm 调整为 44 × 22 mm，删除临时中心线。这里只画二维轮廓，实际装配前请核对孔径、装配间隙和材料。
+双击 HTML 默认离线，不包含语言模型。要连接模型，可从解压目录运行下面的启动器。它打开一个临时 Chromium 工作台，使用兼容 OpenAI Chat Completions 的接口。示例假设本机已有模型服务，请替换地址与模型名。源码用户先运行 npm run build。
 
-- 时间线中高亮的行是刚执行的步骤。蓝色虚线表示下一步几何，绿色表示新图元，橙色表示修改，红色虚线提示旧轮廓或待移除图元。结束时只展示最终几何。
-- 三档速度的目标步间隔为 1800、900 和 120 毫秒，实际间隔受浏览器调度影响。暂停后可单步前进。点击右侧步骤或拖动进度滑杆能跳到指定步骤，滑至最左端查看原图，最右端检查最终结果。只有到达最后一步且输入已结束才可应用。切到工程图或装配会暂停回放，切回草图可继续。
-- 预览期间仍能平移、缩放和适应窗口。原草图暂时只读，取消、关闭或刷新都会丢弃未应用的步骤。点击「应用」一次性替换草图，Ctrl/Cmd+Z 整批撤销。应用后请手动保存 .drawing 文件。
-- 使用助手标题旁边的文件夹按钮导入 JSON 任务，下载按钮可保存任务，回转箭头恢复示例任务。手机端从顶部机器人图标打开或收起面板。
-- 手动编辑和自动化共用 Rust 的图元校验与命令执行。当前只支持一份活动的草图预览，无内置语言模型，不向外部服务传输设计。
+```sh
+python -m pip install playwright
+python -m playwright install chromium
+python scripts/desktop_agent.py --url http://127.0.0.1:11434/v1/chat/completions --model your-model
+```
+
+- 轻量版加 --lite。服务需要认证时，在启动进程的环境变量 DRAWING_API_KEY 中设置令牌。外部地址仅允许 HTTPS，本机回环地址也支持 HTTP。凭据由 Python 进程读取，页面中不存储密钥。
+- 「外部」表示已连接适配器，发送第一条要求时才调用指定服务。每次发送包含要求和选中的对象、对应文档内容（装配参数或全部草图图元，包括隐藏层）、该文档最近六次成功交互的摘要及当前追问。只使用你信任、允许处理这些数据的服务。切换文档不会清除各自的对话历史，换项目可重新启动。临时窗口关闭前请保存，下载写入当前目录的 Drawing-编号 文件。
+- 模型必须返回单个 JSON 对象。支持以 Ask 追问、Facts 展示说明、patch 调整装配、plan 修改草图或 extrude 发起拉伸。每次只选一种，协议示例见下文。模型只能建议，看到的摘要可能出错。请检查实际几何、变更表和时间线后再采纳。
+- 请求最长等候 60 秒，停止会忽略迟到的回答。已发出的 HTTP 请求可能仍在服务端计算。脚本只负责通信，未在本机启动模型。可用 python scripts/desktop_test.py 在构建后的源码目录运行本机模拟接口测试。
+
+## 给宿主程序接入对话
+
+页面初始化完成后会触发 drawing:ready。可由可信的宿主脚本调用 window.DrawingWorkspace.connect，注册一个异步函数。下面的示例在装配视图先追问，再按用户的选择返回一份提案。返回的函数可断开适配器。独立页面只允许一个对话适配器。
+
+```js
+const disconnect = DrawingWorkspace.connect(async (request, signal) => {
+  if (request.document === 'sketch') {
+    return {ui: 'root = Facts("草图", ["这个示例只处理装配"])'}
+  }
+  const {selection, model, text, answerTo} = request
+  if (selection.id === 'pcb') {
+    return {ui: 'root = Facts("主控板", ["厚度固定为 1.6 mm"])'}
+  }
+  if (!answerTo || !['加厚 0.5 mm', '加厚 1 mm'].includes(text)) {
+    return {ui: 'root = Ask("增加多少？", ["加厚 0.5 mm", "加厚 1 mm"])'}
+  }
+  const key = selection.id
+  return {patch: {[key]: model[key] + (text === '加厚 1 mm' ? 1 : 0.5)}}
+})
+```
+
+实际适配器可把 signal 传给 fetch。OpenUI 采用 Thesys 官方 @openuidev/lang-core 解析，Drawing 将受支持的组件映射为本地控件。DrawingWorkspace.schema() 提供组件定义。ui 只接受一个 root 语句，标题和 1 到 6 个选项或说明均为 JSON 字符串，每项最多 140 字符。点选 Ask 会回传选项文本及 answerTo 中的原始要求、问题与选项。卡片不能运行脚本、发出网络请求或自动采纳方案。不要向页面注入模型生成的代码。
+
+- assembly 请求含 text、selection、revision、model、original、pending、history 和 answerTo。selection.id 是 cover、pcb 或 base。model 表示提案或当前装配，original 表示已提交的装配。返回的 patch 是相对 model 需要修改的字段，值为绝对毫米数。支持 width、depth、radius、gap、hole、inset、cover、base。也可直接读取 DrawingAssembly.inspect()，调用 DrawingAssembly.propose({width:120}, revision, '调整宽度') 预览。
+- sketch 请求中 selection 为图元下标，未选中为 -1，另有 format、entities、blocked、revision。用 plan 返回下文的 drawing.plan/1 任务。也可返回 `{"extrude":{"thickness":3,"radius":0}}` 拉伸整张草图，包含隐藏的轮廓和开孔。仅在无旧结果时自动生成，已有结果时由用户确认重新生成。所有返回均可附带简短 reply。装配与草图各自维护历史，收到过期版本或选中对象不匹配的回答会拒绝执行。
+- 操作上限由 Rust 校验。装配宽 80–160，深 54–100，圆角 1–10，孔边距 6–10，孔径 2–5，上盖厚 1–6，底板厚 1–8，层间距 8–24，单位为 mm。其余参数请参阅草图协议。
+
+## 体验草图计划
+
+
+点击「二维草图」，选择「预览」。内置任务用 10 步生成一块 100 × 60 mm 显示屏安装板，四角开直径 3.2 mm 的孔，孔心离相邻边 7 mm。最后将窗口从 40 × 22 mm 调整为 44 × 22 mm，删除临时中心线。这里只画二维轮廓，实际装配前请核对孔径、装配间隙和材料。
+
+- 时间线中高亮的行是刚执行的步骤。蓝色虚线表示下一步几何，靛蓝色表示新图元，橙色表示修改，红色虚线提示旧轮廓或待移除图元。结束时只展示最终几何。
+- 三档速度的目标步间隔为 1800、900 和 120 毫秒，实际间隔受浏览器调度影响。暂停后可单步前进。点击左侧步骤或拖动进度滑杆能跳到指定步骤，滑至最左端查看原图，最右端检查最终结果。只有到达最后一步且输入已结束才可应用。切到工程图或装配会暂停回放，切回草图可继续。
+- 预览期间仍能平移、缩放和适应窗口。原草图暂时只读，取消、关闭或刷新都会丢弃未应用的步骤。点击「采纳方案」一次性替换草图，Ctrl/Cmd+Z 整批撤销。采纳后请手动保存 .drawing 文件。
+- 使用助手标题旁边的文件夹按钮导入 JSON 任务，下载按钮可保存任务，回转箭头恢复示例任务。
+- 手动编辑和自动化共用 Rust 的图元校验与命令执行。当前只支持一份活动的草图预览，默认本地模式不会向外部服务传输设计。
 
 ## 生成实体
 
@@ -65,7 +108,7 @@ stream.finish()
 - inspect() 返回已提交草图的副本，含 format、entities、revision 和 blocked。blocked 为不可编辑图层的位掩码。revision 在本页修改、撤销或重做后递增，重新加载页面后重置。
 - run(plan, revision) 预览完整任务。connect(title, revision) 返回带 send(step) 和 finish() 的命令流。两者均拒绝旧版本或并发写入。已取消、已结束的流不能再次发送命令。
 - pause()、resume()、cancel() 控制当前任务。seek(n) 暂停并查看前 n 步执行后的图形，n 从 0 到当前已接收的步数。status() 返回 state、step、total 和 revision。state 取 idle、waiting、playing、paused、review。step 为实际执行步数，total 是目前收到的总步数。监听 window 的 drawing:agent 事件，从 event.detail 读取同样的状态。界面刷新可能多次通知同一步。
-- 只有用户在界面点击「应用」才会提交预览。页面接口仅供可信调用方使用，能够执行任意页面脚本的调用方也能直接控制网页。
+- 只有用户在界面点击「采纳方案」才会提交预览。页面接口仅供可信调用方使用，能够执行任意页面脚本的调用方也能直接控制网页。
 
 ## 本地进程接入
 

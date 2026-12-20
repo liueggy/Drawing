@@ -2,7 +2,7 @@
   --pico-primary: var(--a);
   --pico-primary-background: var(--a);
   --pico-primary-border: var(--a);
-  --pico-primary-focus: rgba(0, 126, 116, 0.15);
+  --pico-primary-focus: rgba(82, 83, 219, 0.15);
   --pico-form-element-active-border-color: var(--a);
   --pico-spacing: 10px;
   --pico-form-element-spacing-vertical: 6px;
@@ -12,13 +12,13 @@
   --pico-form-element-border-color: #d9e2e9;
   --pico-range-thumb-color: var(--a);
   --pico-switch-checked-background-color: var(--a);
-  --pico-form-element-focus-color: #e0f4f1;
+  --pico-form-element-focus-color: #eeefff;
   --pico-typography-spacing-vertical: 0;
 }
 button:focus-visible,
 select:focus-visible,
 .value:focus-within {
-  outline: 2px solid #089787;
+  outline: 2px solid #6b69ea;
   outline-offset: 1px;
 }
 button[data-tooltip] {
@@ -150,7 +150,7 @@ body:not(.editing) .sketchOnly,
 }
 .layerRow.current {
   color: var(--a);
-  background: #e5f5f3;
+  background: #eeedff;
 }
 .layerRow.current button:first-child {
   font-weight: 600;
@@ -255,78 +255,7 @@ body:not(.editing) .sketchOnly,
     margin: 0 4px;
   }
 }
-@media (max-width: 920px) {
-  .editing nav button {
-    font-size: 0;
-    gap: 0;
-    padding: 0 9px;
-  }
-  .editing nav .lucide {
-    width: 18px;
-    height: 18px;
-  }
-}
-@media (max-width: 790px) {
-  .tabs button {
-    padding: 0 9px;
-    gap: 4px;
-  }
-  #sketchProps select {
-    width: 58%;
-  }
-  .tabs {
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-}
-@media (max-width: 520px) {
-  .tabs button {
-    font-size: 12px;
-    padding: 0 6px;
-  }
-  #coords {
-    font-size: 10px;
-    padding-right: 0;
-  }
-  .editing footer .sep,
-  .editing footer .version {
-    display: none;
-  }
-  #save::after,
-  #save::before {
-    display: none;
-  }
-  .editing nav {
-    flex-wrap: wrap;
-    height: auto;
-    min-height: 46px;
-    padding: 5px 6px;
-    gap: 1px;
-    justify-content: center;
-  }
-  .editing nav button {
-    padding: 0 8px;
-  }
-  .editing nav .space,
-  .editing nav .sep {
-    display: none;
-  }
-  .editing nav .group {
-    gap: 0;
-  }
-  .editing nav #tools {
-    order: -1;
-  }
-  .editing nav #tools {
-    width: 100%;
-    justify-content: center;
-  }
-  .editing nav #tools button {
-    font-size: 12px;
-    gap: 4px;
-    flex: 1;
-  }
-}
+
 .value small {
   width: auto;
   flex: none;
@@ -364,7 +293,7 @@ select:not([multiple]) {
   padding-inline: 9px;
 }
 #sketchTree .objectRow.active {
-  color: #086b68;
+  color: #4846bc;
 }
 #step,
 #entityLayer {
@@ -399,10 +328,7 @@ select:not([multiple]) {
 }
 
 /* The preview stays beside the canvas. Narrow windows use a compact transport. */
-.assistant #right,
-.assistant #attrBtn {
-  display: none;
-}
+
 #agentPane {
   width: clamp(276px, 22vw, 350px);
   border-left: 1px solid var(--line);
@@ -523,7 +449,7 @@ select:not([multiple]) {
 }
 #timeline li.current {
   background: var(--tint);
-  color: #07655d;
+  color: #4342af;
   font-weight: 600;
 }
 #timeline .current span {
@@ -570,14 +496,14 @@ select:not([multiple]) {
   transform: translateX(-50%);
   top: 15px;
   background: #fff;
-  color: #056d66;
+  color: #4947b7;
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 13px;
   border-radius: 7px;
   box-shadow: 0 2px 9px #1f496119;
-  border: 1px solid #bfdfda;
+  border: 1px solid #c7caf9;
   padding: 8px 13px;
   max-width: 92%;
   width: max-content;
@@ -598,91 +524,11 @@ select:not([multiple]) {
 .previewing #objects {
   overflow: hidden;
 }
-@media (max-width: 900px) {
-  .assistant main {
-    flex-direction: column;
-  }
-  #agentPane {
-    width: 100%;
-    border-left: 0;
-    border-top: 1px solid var(--line);
-    max-height: 39%;
-    display: block;
-  }
-  #agentPane .panelTitle,
-  #timeline {
-    display: none;
-  }
-  #agentPane .planHead {
-    padding: 6px 12px 0;
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    column-gap: 6px;
-  }
-  .planHead .group {
-    min-width: 0;
-  }
-  .planHead strong {
-    font-size: 13px;
-  }
-  #planSummary {
-    gap: 5px;
-    margin: 0;
-  }
-  #progress {
-    grid-column: 1/-1;
-    height: 3px;
-  }
-  .agentActions {
-    border: 0;
-    padding: 8px 12px 10px;
-  }
-  .agentActions .group {
-    max-width: 490px;
-    margin: auto;
-  }
-  #planHint {
-    margin: 0 0 6px;
-    text-align: center;
-  }
-  #liveBadge {
-    top: 8px;
-    font-size: 12px;
-    padding: 5px 10px;
-  }
-  .assistant .floatbar {
-    bottom: 9px;
-  }
-}
-@media (max-width: 370px) {
-  header button {
-    padding: 0 5px;
-  }
-  header .sep {
-    display: none;
-  }
-  #export {
-    padding: 0 8px;
-  }
-}
-@media (max-height: 570px) and (max-width: 900px) {
-  #agentPane .planHead {
-    padding-top: 0;
-  }
-  .agentActions {
-    padding: 4px 10px;
-  }
-  #planHint:not(.error),
-  .previewing .floatbar {
-    display: none;
-  }
-}
 
 #solidOpen {
   color: var(--a);
   font-weight: 600;
-  border: 1px solid #aadbd4;
+  border: 1px solid #bebff8;
 }
 #solidDialog {
   width: min(560px, 95vw);
@@ -764,12 +610,12 @@ select:not([multiple]) {
 #solidFiles button {
   flex: 1;
   background: var(--tint);
-  color: #06665c;
+  color: #4746bd;
   margin-top: 10px;
   font-weight: 600;
 }
 #solidFiles button:hover {
-  background: #c7eae5;
+  background: #dcdcff;
 }
 #solidInfo {
   margin-top: 3px;
@@ -777,17 +623,7 @@ select:not([multiple]) {
 #solidMetrics {
   font-size: 15px;
 }
-@media (max-width: 520px) {
-  #solidSettings {
-    padding: 12px;
-  }
-  #solidSettings small {
-    font-size: 11px;
-  }
-  .editing nav button:not(#tools button) {
-    padding-inline: 6px;
-  }
-}
+
 #solidSettings button {
   width: auto;
   margin: 0;
@@ -813,28 +649,4 @@ select:not([multiple]) {
 }
 #solidSettings #solidWarning:empty {
   margin: 0;
-}
-@media (max-width: 430px) {
-  #solidSettings > .group > small {
-    font-size: 10px;
-    white-space: normal;
-  }
-  #solidSettings .primary {
-    padding-inline: 10px;
-  }
-  #solidFiles {
-    padding: 9px;
-  }
-  #solidMetrics {
-    font-size: 13px;
-  }
-  #solidFiles .group {
-    gap: 4px;
-  }
-  #solidView {
-    height: clamp(125px, 26dvh, 215px);
-  }
-  #solidSettings p {
-    font-size: 12px;
-  }
 }

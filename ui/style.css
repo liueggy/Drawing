@@ -1,9 +1,9 @@
 :root {
-  --a: #007e74;
+  --a: #5452df;
   --line: #dde4eb;
   --mute: #667589;
   --fg: #1b2d3e;
-  --tint: #e0f4f1;
+  --tint: #eeefff;
   --left: clamp(190px, 16vw, 260px);
   --right: clamp(245px, 20vw, 310px);
 }
@@ -129,7 +129,7 @@ svg {
   color: white;
 }
 .primary:hover {
-  background: #00675f;
+  background: #423fbd;
 }
 .sep {
   height: 19px;
@@ -412,7 +412,7 @@ footer {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #069b7c;
+  background: #6366e7;
 }
 .sep:last-of-type {
   height: 14px;
@@ -496,105 +496,4 @@ select {
 }
 [hidden] {
   display: none !important;
-}
-@media (max-width: 1060px) {
-  #left {
-    display: none;
-  }
-  #left.open {
-    display: flex;
-    position: absolute;
-    top: 45px;
-    bottom: 0;
-    left: 0;
-    z-index: 2;
-    box-shadow: 4px 0 15px #2342;
-  }
-  #treeBtn {
-    display: flex;
-  }
-}
-@media (max-width: 790px) {
-  #right {
-    display: none;
-  }
-  #right.open {
-    display: block;
-    position: absolute;
-    right: 0;
-    top: 45px;
-    bottom: 0;
-    z-index: 3;
-    box-shadow: -4px 0 15px #2342;
-  }
-  #attrBtn,
-  #closeAttr {
-    display: flex;
-  }
-  .project,
-  #hint {
-    display: none;
-  }
-  header button span {
-    display: none;
-  }
-  .brand {
-    margin: 0;
-  }
-  .brand b {
-    display: none;
-  }
-  header,
-  nav {
-    padding: 0 8px;
-    gap: 1px;
-  }
-  .tabs button,
-  nav button,
-  header button {
-    padding: 0 8px;
-  }
-  #iso {
-    transform: scale(0.75);
-    right: 9px;
-    top: 5px;
-  }
-  .floatbar input {
-    width: 72px;
-  }
-  .floatbar {
-    bottom: 17px;
-  }
-  #toast {
-    width: max-content;
-    max-width: 90vw;
-  }
-  .tabs {
-    font-size: 13px;
-  }
-  footer {
-    padding: 0 9px;
-    font-size: 11px;
-  }
-  #reset {
-    padding-right: 14px;
-  }
-}
-@media (max-width: 450px) {
-  .brand {
-    font-size: 17px;
-    gap: 3px;
-  }
-  .sep {
-    margin: 0 4px;
-  }
-  .brand svg {
-    width: 24px;
-  }
-  #export {
-    font-size: 13px;
-  }
-  header {
-    height: 50px;
-  }
 }

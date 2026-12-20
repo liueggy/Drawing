@@ -12,7 +12,7 @@ export function viewSolid(host, buffer) {
   const geometry = new STLLoader().parse(buffer)
   geometry.center()
   geometry.computeBoundingSphere()
-  const material = new T.MeshStandardMaterial({ color: 0x429c94, roughness: 0.52, metalness: 0.22 })
+  const material = new T.MeshStandardMaterial({ color: 0x697cd2, roughness: 0.52, metalness: 0.22 })
   const plate = new T.Mesh(geometry, material)
   plate.scale.setScalar(1 / geometry.boundingSphere.radius)
   scene.add(plate, new T.HemisphereLight(0xffffff, 0xabbad1, 1.55))
@@ -21,7 +21,7 @@ export function viewSolid(host, buffer) {
   scene.add(sun)
   const edges = new T.LineSegments(
     new T.EdgesGeometry(geometry, 25),
-    new T.LineBasicMaterial({ color: 0x10484b }),
+    new T.LineBasicMaterial({ color: 0x233360 }),
   )
   plate.add(edges)
   host.append(renderer.domElement)

@@ -1,5 +1,5 @@
 // Keep Pico's form and control modules separate from the workbench layout.
-@use 'settings' with ($theme-color: 'jade', $enable-responsive-typography: false);
+@use 'settings' with ($theme-color: 'indigo', $enable-responsive-typography: false);
 @use 'themes/default/styles';
 @use 'themes/default/light';
 @use 'content/button';

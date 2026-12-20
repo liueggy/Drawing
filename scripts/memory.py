@@ -64,6 +64,8 @@ def run(pw, mode, extended, agent):
         assert page.evaluate("DrawingAgent.inspect().revision") == 0
         time.sleep(10)
         report["idle_mib"] = sample()
+    if not agent:
+        page.locator("#decline").click()
     fields = [("", "p-width", 100, 10), ("sketch_", "e-a", 45, 1)]
     for prefix, field, low, step in ([] if agent else fields):
         if prefix:

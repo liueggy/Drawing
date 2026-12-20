@@ -22,6 +22,7 @@ def check(page, tmp):
     original = js("DrawingAgent.inspect()")
     assert len(original["entities"]) == 14
     js("window.framesSeen=[];window.addEventListener('drawing:agent',e=>framesSeen.push(e.detail.step))")
+    q("#decline").click()
     q("#agentBtn").click()
     q("#nextStep").click()
     expect(q("#objects button")).to_have_count(0)
@@ -46,6 +47,7 @@ def check(page, tmp):
     expect(q("#undo")).to_be_disabled()
     assert js("DrawingAgent.inspect()") == original
 
+    q("#treeBtn").click()
     # A protected source layer rejects the whole job. Invalid imports cannot run.
     q('[title="锁定开孔"]').click()
     q("#playPlan").click()
@@ -78,7 +80,7 @@ def check(page, tmp):
     expect(q("#objects button")).to_have_count(6)
     assert state()["state"]=="review"
     assert js("DrawingAgent.inspect()") == original
-    for width in [320, 390, 768, 900, 1024, 1380]:
+    for width in [1024, 1170, 1280, 1380]:
         page.set_viewport_size({"width":width,"height":760})
         assert js("document.documentElement.scrollWidth<=innerWidth")
         expect(q("#acceptPlan")).to_be_in_viewport()

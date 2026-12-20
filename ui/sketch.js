@@ -1,3 +1,4 @@
+import { createSketchChat } from './sketch-chat.js'
 import { createAgent, commands } from './agent.js'
 import sample from '../examples/panel.drawing'
 import {
@@ -26,7 +27,7 @@ const tools = {
   line: '指定起点和终点 · Shift 正交',
 }
 
-export function createSketch({ active, icons, notify, save, engine }) {
+export function createSketch({ active, icons, notify, save, engine, extrude }) {
   const surface = $('sketch')
   let preview = null,
     revision = 0,
@@ -52,6 +53,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
     renderId = 0,
     first = true
   const visible = () => document.body.classList.contains('editing')
+  const assisting = () => document.body.classList.contains('assistant')
   const blocked = (i) => hidden.has(i) || locked.has(i)
   const content = () => JSON.stringify({ format, entities: doc })
   let saved = '示例草图'
@@ -361,6 +363,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
     $('redo').disabled = !redo.length
     active('snap', snap || points)
     active('grid', grid)
+    refreshChat()
     if (numericOnly && $('measure')) {
       const current = doc[selected]
       for (const input of $('sketchProps').querySelectorAll('[type=number]'))
@@ -378,7 +381,8 @@ export function createSketch({ active, icons, notify, save, engine }) {
       button.setAttribute('aria-pressed', button.dataset.tool === value)
     }
     active('pan', tool === 'pan')
-    $('hint').textContent = tools[tool]
+    $('hint').textContent =
+      assisting() && tool === 'select' ? '点选图元后在左侧描述修改 · 右键平移' : tools[tool]
     paint()
   }
   function paint() {
@@ -477,7 +481,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
         ? preview
           ? preview.action === 'replace'
             ? '#bd620d'
-            : '#00875f'
+            : '#5251d6'
           : '#0677e8'
         : colors[e.layer]
       const g = geometry(e)
@@ -507,7 +511,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
             const center = e.kind === 'circle' ? k === 0 : k === handles.length - 1
             const cursor = center ? 'move' : 'crosshair'
             overlay += mark(x, y, color)
-            if (!ghost && canEdit())
+            if (!ghost && canEdit() && !assisting())
               overlay +=
                 '<circle data-idx="' +
                 i +
@@ -552,7 +556,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
           ' data-next="true" vector-effect="non-scaling-stroke" stroke="#3478d6" stroke-width="1.6" stroke-dasharray="5 5" fill="none"/>'
     } else doc.forEach((e, i) => shape(drag?.index === i && drag.preview ? drag.preview : e, i))
     if (start) {
-      overlay += mark(...start, '#007c71')
+      overlay += mark(...start, '#5551de')
       if (hover) shape(make(tool, layer, start, hover), -1, true)
     }
     if (hover && tool !== 'select' && tool !== 'pan') overlay += mark(...hover, '#ef8729', 4)
@@ -621,7 +625,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
     }
     if (tool === 'select') {
       selected = e.target.dataset.idx === undefined ? -1 : +e.target.dataset.idx
-      if (canEdit()) drag = { x, y, index: selected, grip: e.target.dataset.grip }
+      if (canEdit() && !assisting()) drag = { x, y, index: selected, grip: e.target.dataset.grip }
       refresh()
       return
     }
@@ -696,6 +700,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
     $('scene').hidden = true
     $('sheet').hidden = true
     $('projectName').textContent = '独立草图'
+    if (!preview) for (const id of ['load', 'save', 'export', 'reset', 'attrBtn']) $(id).disabled = false
     $('saved').textContent = saved
     active('sketchTab', true)
     active('assembly', false)
@@ -715,6 +720,8 @@ export function createSketch({ active, icons, notify, save, engine }) {
   }
   function leave() {
     agent.leave()
+    $('left').classList.remove('open')
+    $('right').classList.remove('open')
     lockUI(false)
     cancel()
     document.body.classList.remove('editing')
@@ -739,6 +746,11 @@ export function createSketch({ active, icons, notify, save, engine }) {
       if ((e.ctrlKey || e.metaKey) && ['z', 's', 'y', 'd'].includes(k)) e.preventDefault()
       return true
     }
+    if (assisting() && ['l', 'r', 'c', 's', 'delete', 'backspace', 'd'].includes(k)) {
+      if (k === 's' && (e.ctrlKey || e.metaKey)) return false
+      e.preventDefault()
+      return true
+    }
     if (e.ctrlKey || e.metaKey) {
       if (k !== 'd') return false
       if (drag) {
@@ -750,7 +762,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
       return true
     }
     if (drag && k !== 'escape') return true
-    if (k.startsWith('arrow') && canEdit() && tool === 'select') {
+    if (!assisting() && k.startsWith('arrow') && canEdit() && tool === 'select') {
       const d = (e.shiftKey ? 10 : 1) * (snap ? step : 0.1)
       replace(
         shift(
@@ -771,7 +783,10 @@ export function createSketch({ active, icons, notify, save, engine }) {
   $('tools')
     .querySelectorAll('button')
     .forEach((b) => (b.onclick = () => setTool(b.dataset.tool)))
-  $('sketchTab').onclick = enter
+  $('sketchTab').onclick = () => {
+    enter()
+    agent.show()
+  }
   $('blank').onclick = () => load([])
   $('remove').onclick = remove
   $('duplicate').onclick = duplicate
@@ -828,8 +843,16 @@ export function createSketch({ active, icons, notify, save, engine }) {
     items.previousElementSibling.querySelector('small').textContent = view.doc.length
     if (view.doc.length) icons()
   }
+  const refreshChat = createSketchChat({
+    extrude,
+    context: () => ({ revision, format, entities: doc, selection: selected, blocked: protect() }),
+    active: () => visible() && !preview && document.body.classList.contains('assistant'),
+  })
   const agent = createAgent({
     enter,
+    modeChanged() {
+      if (!preview && visible()) setTool('select')
+    },
     visible,
     active,
     notify,
@@ -858,7 +881,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
       setTool(apply ? 'select' : beforeView.tool)
       $('saved').textContent = saved
       if (apply) {
-        change(result)
+        change(result, result.length === doc.length ? selected : -1)
         fit()
       } else {
         $('objects').replaceWith(beforeView.items)
@@ -894,6 +917,7 @@ export function createSketch({ active, icons, notify, save, engine }) {
       const list = readDoc(raw, engine)
       enter()
       load(list)
+      agent.show()
     },
     saveFile: () => save(content(), '二维草图.drawing'),
     exportFile,

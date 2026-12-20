@@ -1,3 +1,4 @@
+import { createReview } from './review.js'
 import { createSolid } from './solid.js'
 import {
   createIcons,
@@ -48,6 +49,13 @@ import {
   Pause,
   StepForward,
   Check,
+  Sparkles,
+  SquarePen,
+  Workflow,
+  CircleCheck,
+  GitPullRequest,
+  CircleQuestionMark,
+  ArrowUp,
 } from 'lucide'
 import { createSketch } from './sketch.js'
 import { scene } from './scene.js'
@@ -105,6 +113,13 @@ function icons() {
       Pause,
       StepForward,
       Check,
+      Sparkles,
+      SquarePen,
+      Workflow,
+      CircleCheck,
+      GitPullRequest,
+      CircleQuestionMark,
+      ArrowUp,
     },
   })
   document.querySelectorAll('svg[data-lucide]').forEach((i) => i.removeAttribute('data-lucide'))
@@ -149,7 +164,7 @@ function compute(api, mode, id, args) {
   if (ptr < 0) throw Error(new TextDecoder().decode(bytes))
   return mode === 0 ? JSON.parse(new TextDecoder().decode(bytes)) : bytes.slice()
 }
-let engine, sketch, solid
+let engine, sketch, solid, review
 function checked(m) {
   if (!m || Object.keys(m).length !== 8 || !parameters(m).every(Number.isFinite))
     throw Error('参数文件内容不完整')
@@ -172,6 +187,7 @@ function saveLocal() {
   }
 }
 function apply(m, log = true) {
+  if (review?.pending() && log) return review.tune(m)
   const geometry = checked(m)
   if (log) {
     undo.push(model)
@@ -181,10 +197,12 @@ function apply(m, log = true) {
   model = m
   data = geometry
   saveLocal()
+  review?.committed($('saved').textContent)
   render(true)
 }
 function select(i) {
   part = i
+  review?.selectionChanged()
   off[i] = false
   render()
   $('left').classList.remove('open')
@@ -374,9 +392,9 @@ function plot() {
   $('sheet').innerHTML =
     '<svg viewBox="' +
     [-w - 24, -h - 24, w * 2 + 48, h * 2 + 55].join(' ') +
-    '"><defs><marker id="ar" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto-start-reverse"><path fill="#097e78" d="M0 0 L6 3 L0 6Z"/></marker></defs><path fill="#eff7fb" stroke="#234765" stroke-width=".38" fill-rule="evenodd" d="' +
+    '"><defs><marker id="ar" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto-start-reverse"><path fill="#5654d7" d="M0 0 L6 3 L0 6Z"/></marker></defs><path fill="#eff7fb" stroke="#234765" stroke-width=".38" fill-rule="evenodd" d="' +
     path +
-    '"/><g stroke="#097e78" font-family="sans-serif" text-anchor="middle" font-size="3.5" stroke-width=".24" fill="#097e78">' +
+    '"/><g stroke="#5654d7" font-family="sans-serif" text-anchor="middle" font-size="3.5" stroke-width=".24" fill="#5654d7">' +
     (dims ? lines : '') +
     '</g></svg>'
   transformSheet()
@@ -391,6 +409,8 @@ function zoomText(z) {
 }
 function view() {
   if (sketch?.visible()) return
+  review?.sync()
+  $('partLabels').hidden = drawing || !explode
   $('scene').hidden = drawing
   $('sheet').hidden = !drawing
   $('iso').hidden = drawing
@@ -455,8 +475,8 @@ $('treeBtn').onclick = () => {
   $('left').classList.toggle('open')
   $('right').classList.remove('open')
 }
+$('hideTree').onclick = () => $('left').classList.remove('open')
 $('attrBtn').onclick = () => {
-  if (sketch?.visible()) sketch.closePanel()
   $('right').classList.toggle('open')
   $('left').classList.remove('open')
 }
@@ -468,10 +488,11 @@ $('showAll').onclick = () => {
 function returnToModel() {
   if (!sketch?.visible()) return
   sketch.leave()
-  $('projectName').textContent = '环境传感器'
+  $('projectName').textContent = '环境传感器模组'
   $('saved').textContent = '本地项目'
   $('undo').disabled = !undo.length
   $('redo').disabled = !redo.length
+  review?.sync()
 }
 $('assembly').onclick = () => {
   returnToModel()
@@ -515,6 +536,7 @@ $('plus').onclick = () => zoom(1.25)
 $('percent').onclick = () => zoom(0)
 $('undo').onclick = () => {
   if (sketch?.visible()) return sketch.undo()
+  if (review?.pending()) return
   if (undo.length) {
     redo.push(model)
     apply(undo.pop(), false)
@@ -522,6 +544,7 @@ $('undo').onclick = () => {
 }
 $('redo').onclick = () => {
   if (sketch?.visible()) return sketch.redo()
+  if (review?.pending()) return
   if (redo.length) {
     undo.push(model)
     apply(redo.pop(), false)
@@ -551,6 +574,7 @@ $('file').onchange = async (e) => {
       return
     }
     checked(doc)
+    if (review?.pending()) return notify('请先在装配窗口采纳或放弃方案')
     returnToModel()
     apply(doc)
     fit()
@@ -732,10 +756,30 @@ async function init() {
       drawing = true
       notify('当前浏览器未启用 WebGL 2，使用二维工程图')
     }
-  sketch = createSketch({ active, icons, notify, save, engine })
+  sketch = createSketch({ active, icons, notify, save, engine, extrude: (options) => solid.preview(options) })
   solid = createSolid({ snapshot: sketch.snapshotForSolid, save, refresh, notify })
-  render(true)
+  review = createReview({
+    read: () => model,
+    checked,
+    notify,
+    selection: () => ({ id: keys[part], name: names[part] }),
+    history: () => [undo.length, redo.length],
+    saved: $('saved').textContent,
+    editing: () => sketch.visible(),
+    preview(next, geometry = checked(next)) {
+      model = next
+      data = geometry
+      render(true)
+    },
+    commit(previous, next) {
+      model = previous
+      apply(next)
+    },
+  })
+  review.begin()
+  if (!review.pending()) render(true)
   refresh()
+  window.dispatchEvent(new Event('drawing:ready'))
 }
 init().catch((err) => {
   $('status').textContent = '初始化失败'

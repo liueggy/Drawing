@@ -10,11 +10,14 @@ const controls = compile('ui/controls.scss', {
   quietDeps: true,
 }).css
 const css = (
-  await transform('@layer pico{' + controls + '}' + text('ui/style.css') + text('ui/sketch.css'), {
-    loader: 'css',
-    minify: true,
-    target: 'es2022',
-  })
+  await transform(
+    '@layer pico{' + controls + '}' + text('ui/style.css') + text('ui/sketch.css') + text('ui/workspace.css'),
+    {
+      loader: 'css',
+      minify: true,
+      target: 'es2022',
+    },
+  )
 ).code
 for (const lite of [false, true]) {
   const js = (

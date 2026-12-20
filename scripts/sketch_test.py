@@ -22,6 +22,7 @@ def check(page, tmp):
     q = page.locator
     expect(q("#status")).to_have_text("就绪")
     q("#sketchTab").click()
+    q("#exitAgent").click()
     rows = q("#objects .objectRow")
     expect(rows).to_have_count(14)
     download(page, "#export", tmp / "panel.dxf")
@@ -29,7 +30,10 @@ def check(page, tmp):
     assert (tmp / "native.dxf").read_bytes() == (tmp / "panel.dxf").read_bytes()
     def pull(grip, dx, dy):
         handle=q('[data-grip="'+grip+'"]')
-        rect=handle.bounding_box()
+        # The SVG handles are rebuilt on the next animation frame after a key edit.
+        page.evaluate("() => new Promise(requestAnimationFrame)")
+        expect(handle).to_be_visible()
+        rect=handle.evaluate('node => node.getBoundingClientRect().toJSON()')
         x,y=rect['x']+rect['width']/2,rect['y']+rect['height']/2
         page.mouse.move(x,y)
         page.mouse.down()
@@ -127,11 +131,12 @@ def check(page, tmp):
     page.reload()
     expect(q("#status")).to_have_text("就绪")
     q("#sketchTab").click()
+    q("#exitAgent").click()
     expect(rows).to_have_count(3)
-    for w,h in [(320,640),(390,820),(650,720),(768,900),(1024,768),(1440,900)]:
+    for w,h in [(1024,768),(1280,720),(1440,900)]:
         page.set_viewport_size({"width":w,"height":h})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        if w<500:
+        if w==1024:
             q("#attrBtn").click()
             expect(q("#right")).to_be_visible()
             q("#closeAttr").click()

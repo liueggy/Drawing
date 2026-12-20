@@ -69,7 +69,7 @@ function sleeve(group, x, y, z, r, R, h, color) {
 // Components on the preview PCB are decorative. Batch by colour to keep draw calls low.
 function components(g, p = null) {
   const pots = new Map(),
-    silk = 0xcdeee5,
+    silk = 0xdde7ff,
     black = 0x1f2630,
     silver = 0xb7c4cc,
     gold = 0xf3b450
@@ -102,11 +102,11 @@ function components(g, p = null) {
   if (!p) {
     for (let i = 0; i < 11; i++) {
       const x = -21 + i * 2.1
-      box(x, -10.5, 0.03, 0.18, 11, 0.04, 0x45ab96)
-      box(x - 2, -17.9, 0.03, 0.17, 5.6, 0.04, 0x45ab96, -0.785)
+      box(x, -10.5, 0.03, 0.18, 11, 0.04, 0x6494dc)
+      box(x - 2, -17.9, 0.03, 0.17, 5.6, 0.04, 0x6494dc, -0.785)
     }
     for (const sign of [-1, 1])
-      for (let i = 0; i < 8; i++) box(0, sign * (13 + i * 0.77), 0.03, 55, 0.16, 0.04, 0x208773)
+      for (let i = 0; i < 8; i++) box(0, sign * (13 + i * 0.77), 0.03, 55, 0.16, 0.04, 0x475cbd)
     chip(-9, 0, 14, 12)
     chip(-27, 3, 7, 6)
     chip(8, -10, 6, 5)
@@ -118,7 +118,7 @@ function components(g, p = null) {
     passive(15, -14, 5)
     const y = 5,
       x = 21
-    box(x, y, 0, 22, 23, 1.4, 0x163d38)
+    box(x, y, 0, 22, 23, 1.4, 0x15274e)
     for (let i = 0; i < 12; i++) {
       for (const side of [-1, 1]) box(x + side * 10.8, y - 8 + i * 1.55, 0, 2, 0.8, 1.48, gold)
     }
@@ -136,27 +136,27 @@ function components(g, p = null) {
         Math.PI / 2
       mesh(g, new T.CircleGeometry(2.04, 28), material(silver), x, -13, 4.63)
     }
-    label(g, 'U1', -19, 7, 0.08, 3, 2.1, '#dcfff5')
-    label(g, 'R8', -30, -11, 0.08, 3, 2.1, '#dcfff5')
+    label(g, 'U1', -19, 7, 0.08, 3, 2.1, '#e7edff')
+    label(g, 'R8', -30, -11, 0.08, 3, 2.1, '#e7edff')
   } else {
     const front = -p.depth / 2
     box(0, front + 3, 0, 10, 8, 3.6, silver, 0, true)
     box(0, front - 1.02, 0.44, 8.7, 0.17, 2.65, black, 0, true)
     box(0, front - 1.15, 1.5, 6.2, 0.25, 0.58, silver)
     for (let i = 0; i < 6; i++) box(-3.2 + i * 1.28, front + 7.5, 0, 0.64, 2, 0.42, gold)
-    label(g, 'DRAWING   /   A1', -19, front + 6, 0.2, 18, 4, '#c3f5dd')
+    label(g, 'DRAWING   /   A1', -19, front + 6, 0.2, 18, 4, '#ced9ff')
     for (let i = 0; i < 7; i++) box(16 + i * 2.2, front + 6, 0, 1.35, 1.35, 0.21, gold)
     // Thin tracks and via pads sit just above the solder mask.
     for (const side of [1, -1])
       for (let j = 0; j < 6; j++) {
         const x = side * (p.width / 2 - 4 - j * 0.82)
         const end = Math.min(19, p.depth / 2 - p.inset - 5)
-        box(x, 0, 0.015, 0.21, 2 * end, 0.028, 0x208373)
+        box(x, 0, 0.015, 0.21, 2 * end, 0.028, 0x4d68bb)
         for (const dir of [-1, 1]) {
-          box((x + side * 24) / 2, dir * end, 0.015, Math.abs(x) - 24, 0.21, 0.028, 0x208373)
+          box((x + side * 24) / 2, dir * end, 0.015, Math.abs(x) - 24, 0.21, 0.028, 0x4d68bb)
         }
       }
-    mesh(g, new T.PlaneGeometry(12, 8), new T.MeshBasicMaterial({ color: 0x002f29 }), 0, front + 4, 0.02)
+    mesh(g, new T.PlaneGeometry(12, 8), new T.MeshBasicMaterial({ color: 0x132551 }), 0, front + 4, 0.02)
   }
   for (const [color, shapes] of pots) {
     mesh(g, mergeGeometries(shapes), material(color))
@@ -184,11 +184,11 @@ export function scene(host, onSelect, onZoom) {
     light.position.set(x, y, z)
     world.add(light)
   }
-  const grid = new T.GridHelper(600, 60, 0x9eb3c4, 0xb5c4d8)
+  const grid = new T.GridHelper(600, 60, 0xa6accc, 0xb8c2df)
   grid.rotation.x = Math.PI / 2
   grid.position.z = -2
   grid.material.transparent = true
-  grid.material.opacity = 0.38
+  grid.material.opacity = 0.31
   world.add(grid)
   const model = new T.Group()
   world.add(model)
@@ -202,12 +202,43 @@ export function scene(host, onSelect, onZoom) {
     hidden = [],
     frame = 0,
     fitSpan = 145
+  const annotations = [...document.querySelectorAll('#partLabels button')]
+  annotations.forEach((b, i) => (b.onclick = () => onSelect(i)))
+  function annotate() {
+    const w = host.clientWidth,
+      h = host.clientHeight
+    const labels = annotations.map((button, i) => {
+      const point = new T.Vector3(params.width / 2 - 5, -params.depth / 2 + 6, parts[i].thickness)
+        .applyMatrix4(layers[i].matrixWorld)
+        .project(camera)
+      return { button, i, x: ((point.x + 1) * w) / 2, y: ((1 - point.y) * h) / 2 }
+    })
+    const startX = w - 126
+    const show = dist > 0 && w > 690 && h > 420 && camera.zoom <= 1.22
+    labels.forEach(({ button, i, x, y }) => {
+      button.hidden =
+        !show ||
+        hidden[i] ||
+        x > startX - 12 ||
+        x < w * 0.5 ||
+        y < 32 ||
+        y > h - 65 ||
+        labels.some((l) => l.i < i && !hidden[l.i] && Math.abs(y - l.y) < 36)
+      if (button.hidden) return
+      button.style.top = y + 'px'
+      button.style.left = startX + 'px'
+      button.style.setProperty('--reach', startX - x + 'px')
+      button.classList.toggle('picked', active === i)
+      button.lastChild.textContent = parts[i].thickness + ' mm'
+    })
+  }
   function draw() {
     if (frame || host.hidden) return
     frame = requestAnimationFrame(() => {
       frame = 0
       if (!host.hidden) {
         renderer.render(world, camera)
+        if (params) annotate()
         onZoom(camera.zoom)
       }
     })
@@ -237,8 +268,8 @@ export function scene(host, onSelect, onZoom) {
   function update() {
     layers.forEach((l, i) => {
       l.visible = !hidden[i]
-      l.children[0].material.color.setHex([0xdae1eb, 0x006457, 0xbecbd9][i])
-      l.children[1].material.color.setHex(active === i ? 0x0b9b95 : 0x647c91)
+      l.children[0].material.color.setHex([0xd2d9e8, 0x293e91, 0x9eacc8][i])
+      l.children[1].material.color.setHex(active === i ? 0x5760dc : 0x56658f)
       l.children[1].material.opacity = active === i ? 0.82 : 0.29
     })
     draw()
@@ -298,7 +329,7 @@ export function scene(host, onSelect, onZoom) {
         top.add(glow)
         const x = -p.width * 0.3,
           y = -p.depth * 0.19
-        mesh(top, new T.CircleGeometry(1.45, 32), new T.MeshBasicMaterial({ color: 0x16ba8f }), x, y, -0.12)
+        mesh(top, new T.CircleGeometry(1.45, 32), new T.MeshBasicMaterial({ color: 0x5455ed }), x, y, -0.12)
         label(top, 'D R A W I N G', -p.width * 0.205, p.depth * 0.14, 0.035, 24, 5, '#516678')
       }
       return group

@@ -2,7 +2,7 @@
 export const format = 'drawing.sketch/1'
 export const kinds = ['line', 'rect', 'circle']
 export const layers = ['轮廓', '开孔', '辅助线']
-export const colors = ['#254665', '#007f79', '#8c79b5']
+export const colors = ['#254665', '#5450d7', '#8c79b5']
 export const names = { line: '直线', rect: '矩形', circle: '圆' }
 export const symbols = { line: 'slash', rect: 'rectangle-horizontal', circle: 'circle' }
 export const round = (n) => Math.round(n * 1000) / 1000

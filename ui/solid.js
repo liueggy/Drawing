@@ -133,6 +133,28 @@ export function createSolid({ snapshot, refresh, save, notify }) {
   for (const ext of ['step', 'stl']) $('solid-' + ext).onclick = () => save(result[ext], '草图实体.' + ext)
   return {
     running: () => !!job,
+    preview({ thickness, radius = 0 }) {
+      if (job || snapshot().busy || document.querySelector('dialog[open]'))
+        throw Error('请先结束预览、关闭对话框或等待当前拉伸任务。')
+      if (
+        !Number.isFinite(thickness) ||
+        thickness < 0.1 ||
+        thickness > 1000 ||
+        !Number.isFinite(radius) ||
+        radius < 0 ||
+        radius > 50000
+      )
+        throw Error('请检查厚度和外圆角半径。')
+      $('solidDepth').value = thickness
+      $('solidRadius').value = radius
+      // Keep the previous downloadable part until the user agrees to replace it.
+      message = result ? '请先保存需要保留的文件，再点「重新生成」替换上次结果。' : ''
+      open()
+      if (!result) start()
+      return result
+        ? '已填入拉伸参数，请确认是否重新生成。'
+        : '已提交整张草图的拉伸任务，请在「任务」中查看结果。'
+    },
     listing(parent) {
       if (!job && !result && !message) return false
       const row = document.createElement('div')

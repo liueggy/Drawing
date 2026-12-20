@@ -22,6 +22,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     q('#explode').click()
     expect(q('#explodeRange')).to_have_value('0')
     q('#explode').click()
+    q('#decline').click()
+    q('#attrBtn').click()
     q('#p-width').fill('120')
     q('#p-width').press('Enter')
     expect(q('#pitch')).to_have_text('106 × 50')
@@ -30,15 +32,18 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     q('#redo').click()
     page.reload()
     expect(q('#p-width')).to_have_value('120')
+    q('#attrBtn').click()
     q('#p-hole').fill('9')
     q('#p-hole').press('Enter')
     expect(q('#p-hole')).to_have_value('3.2')
+    q('#closeAttr').click()
     q('#draft').click()
     expect(q('#sheet')).to_contain_text('120')
     q('#plus').click()
     expect(q('#percent')).to_have_text('125%')
     q('#fit').click()
     q('#assembly').click()
+    q('#treeBtn').click()
     q('.treeRow').nth(1).locator('button').first.click()
     expect(q('#p-pcb')).to_be_disabled()
     with page.expect_download() as result:q('#save').click()
@@ -64,10 +69,10 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         native=(out/'native'/(name.split('-')[0]+dest.suffix)).read_bytes()
         assert dest.read_bytes()==native,name
     q('#close').click()
-    for w,h in [(390,820),(768,920),(1024,768),(1440,900)]:
+    for w,h in [(1024,768),(1280,720),(1440,900)]:
         page.set_viewport_size({'width':w,'height':h})
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-        if w==390:
+        if w==1024:
             q('#attrBtn').click()
             expect(q('#right')).to_be_visible()
             q('#closeAttr').click()

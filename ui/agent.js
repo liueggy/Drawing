@@ -18,7 +18,18 @@ export function commands(engine, entities, mask, plan) {
   return JSON.parse(text)
 }
 
-export function createAgent({ enter, visible, active, notify, save, inspect, validate, update, end }) {
+export function createAgent({
+  modeChanged,
+  enter,
+  visible,
+  active,
+  notify,
+  save,
+  inspect,
+  validate,
+  update,
+  end,
+}) {
   let plan = demo,
     session = null,
     timer,
@@ -47,6 +58,7 @@ export function createAgent({ enter, visible, active, notify, save, inspect, val
     document.body.classList.add('assistant')
     pane.hidden = false
     active('agentBtn', true)
+    modeChanged()
     display()
   }
   function close() {
@@ -55,6 +67,7 @@ export function createAgent({ enter, visible, active, notify, save, inspect, val
     pane.hidden = true
     active('agentBtn', false)
     badge.hidden = true
+    modeChanged()
   }
   function leave() {
     pause()
@@ -83,7 +96,7 @@ export function createAgent({ enter, visible, active, notify, save, inspect, val
       running = state === 'playing' || state === 'waiting'
     const stateText = {
       idle: '准备就绪',
-      review: '等待应用',
+      review: '等待审核',
       paused: '已暂停',
       playing: '执行中',
       waiting: '等待新命令',
@@ -257,7 +270,7 @@ export function createAgent({ enter, visible, active, notify, save, inspect, val
     }
     error = ''
     display()
-    if (apply) close()
+    if (apply) show()
     notify(apply ? '已应用任务 · Ctrl+Z 整批撤销' : '已取消，原图未修改')
     return status()
   }
