@@ -208,6 +208,8 @@ impl Snapshot {
             ] {
                 zip.file(&self.dir, ext, name)?;
             }
+            let sheet = json_file(&self.dir.join("view.json"), 16 << 20)?;
+            zip.append("drawing.pdf", crate::pdf::render(&sheet)?.as_slice())?;
             if let Some(frame) = self.project["template"].as_str() {
                 zip.append("template.dxf", frame.as_bytes())?
             }
@@ -263,6 +265,11 @@ impl Snapshot {
                 ] {
                     zip.file(piece.path(), ext, &format!("{prefix}{name}"))?;
                 }
+                let sheet = json_file(&piece.path().join("view.json"), 16 << 20)?;
+                zip.append(
+                    &format!("{prefix}part.pdf"),
+                    crate::pdf::render(&sheet)?.as_slice(),
+                )?;
                 report["quantity"] = p["count"].clone();
                 zip.append(
                     &format!("{prefix}inspection.json"),

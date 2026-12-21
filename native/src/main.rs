@@ -1,7 +1,10 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 mod batch;
 mod controls;
+mod diagnostics;
 mod engine;
+mod pad;
+mod pdf;
 mod view;
 use eframe::egui::*;
 use egui_file_dialog::{FileDialog, FileDialogLabels};
@@ -24,6 +27,21 @@ const LINE: Color32 = Color32::from_rgb(221, 227, 238);
 const WHITE: Color32 = Color32::WHITE;
 const LOGO: &[u8] = include_bytes!("../../assets/app.png");
 fn main() -> eframe::Result {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|v| v == "--self-test")
+    {
+        match diagnostics::run() {
+            Ok(message) => {
+                println!("{message}");
+                return Ok(());
+            }
+            Err(message) => {
+                eprintln!("{message}");
+                std::process::exit(1)
+            }
+        }
+    }
     let opts = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
             .with_inner_size([1330., 812.])
@@ -42,24 +60,12 @@ fn main() -> eframe::Result {
 fn style(ctx: &Context) {
     let mut fonts = FontDefinitions::default();
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
-    let win = std::env::var("WINDIR").unwrap_or_else(|_| "C:/Windows".into()) + "/Fonts/msyh.ttc";
-    let bundled = engine::root().join("DrawingSansSC.otf");
-    for (path, index) in [
-        (bundled.to_str().unwrap_or(""), 0),
-        (win.as_str(), 0),
-        ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 2),
-        ("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", 0),
-    ] {
-        if let Ok(data) = std::fs::read(path) {
-            // Borrow one process-wide copy. ab_glyph otherwise clones the whole TTC.
-            static FONT: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
-            let mut f = FontData::from_static(FONT.get_or_init(|| data));
-            f.index = index;
-            fonts.font_data.insert("cjk".into(), f.into());
-            for family in [FontFamily::Proportional, FontFamily::Monospace] {
-                fonts.families.get_mut(&family).unwrap().push("cjk".into())
-            }
-            break;
+    if let Some((data, index)) = pdf::font() {
+        let mut f = FontData::from_static(data);
+        f.index = index;
+        fonts.font_data.insert("cjk".into(), f.into());
+        for family in [FontFamily::Proportional, FontFamily::Monospace] {
+            fonts.families.get_mut(&family).unwrap().push("cjk".into())
         }
     }
     ctx.set_fonts(fonts);
@@ -133,10 +139,15 @@ enum Pick {
     Open,
     Export,
     Batch,
+    Pdf,
+    Sketch,
     Frame,
     Image,
 }
 struct Studio {
+    pad: pad::Pad,
+    saved_pdf: Option<PathBuf>,
+    diagnostic: String,
     gpu: Arc<Mutex<Gpu>>,
     logo: TextureHandle,
     accepted: Doc,
@@ -172,6 +183,9 @@ impl Studio {
         );
         let accepted = Doc::load(engine::root().join("sample"), None)?;
         let mut app = Self {
+            pad: pad::Pad::default(),
+            saved_pdf: None,
+            diagnostic: String::new(),
             gpu: Arc::new(Mutex::new(gpu)),
             logo,
             accepted,
@@ -246,7 +260,10 @@ impl Studio {
                 .into();
                 self.agent.card = Value::Null
             }
-            Err(e) => self.say(false, e),
+            Err(e) => {
+                self.pad.note = e.clone();
+                self.say(false, e)
+            }
         }
     }
     fn submit(&mut self, text: String, remote: bool) {
@@ -289,9 +306,16 @@ impl Studio {
             ctx.request_repaint_after(Duration::from_millis(60));
             let Some(out) = j.poll() else { return };
             let restore = j.restore;
+            let test = j.test;
             let ms = j.start.elapsed().as_millis();
             self.job = None;
             self.status = "就绪".into();
+            if test {
+                self.diagnostic =
+                    diagnostics::finish(out, ms).unwrap_or_else(|e| format!("自检失败 · {e}"));
+                self.say(false, self.diagnostic.clone());
+                return;
+            }
             engine::log(
                 if out.is_ok() {
                     "job.done"
@@ -303,10 +327,23 @@ impl Studio {
             match out {
                 Err(e) => {
                     self.status = "未更改项目".into();
+                    self.pad.note = e.clone();
                     self.say(false, e)
                 }
-                Ok(Outcome::Card(c)) => self.agent.card = c,
+                Ok(Outcome::Card(c)) => {
+                    if let Some(proposal) = c.get("sketchProposal") {
+                        if let Err(e) = self.pad.propose(proposal) {
+                            self.pad.note = e
+                        }
+                    } else {
+                        self.agent.card = c
+                    }
+                }
                 Ok(Outcome::Built(d)) => {
+                    if !restore && self.pad.active {
+                        self.pad.active = false;
+                        self.sheet = false;
+                    }
                     if restore {
                         self.accepted = d;
                         self.status = "已恢复上次项目".into()
@@ -533,7 +570,10 @@ impl Studio {
                                         self.accepted = self.draft.take().unwrap();
                                         self.status = "已采纳并保存".into()
                                     }
-                                    Err(e) => self.say(false, e),
+                                    Err(e) => {
+                                        self.pad.note = e.clone();
+                                        self.say(false, e)
+                                    }
                                 }
                             }
                             if btn(ui, "放弃草案", false) {
@@ -684,6 +724,11 @@ impl Studio {
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
+                            if btn(ui, format!("{}  草图", icon::PENCIL_SIMPLE), false) {
+                                self.pad.active = true;
+                                self.cam.play = false;
+                                self.editor = None;
+                            }
                             if btn(ui, format!("{}  三维模型", icon::CUBE), !self.sheet) {
                                 self.sheet = false
                             }
@@ -696,6 +741,12 @@ impl Studio {
                                     self.reset_view()
                                 }
                                 if self.sheet {
+                                    if self.job.is_none()
+                                        && self.draft.is_none()
+                                        && btn(ui, format!("{}  PDF / 打印", icon::PRINTER), false)
+                                    {
+                                        self.open(Pick::Pdf);
+                                    }
                                     if btn(ui, "导入图框", false) {
                                         self.open(Pick::Frame)
                                     }
@@ -847,12 +898,17 @@ impl Studio {
 impl eframe::App for Studio {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.tick(ctx);
-        self.header(ctx);
-        self.chat(ctx);
-        self.workspace(ctx);
+        if self.pad.active {
+            self.pad_view(ctx)
+        } else {
+            self.header(ctx);
+            self.chat(ctx);
+            self.workspace(ctx);
+        }
         self.dialogs(ctx);
     }
     fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        self.pad.persist();
         self.job = None;
         self.batch = None;
         if let Some(gl) = gl {

@@ -127,6 +127,11 @@ impl Doc {
             fs::copy(from, dest.path().join(file))
                 .map_err(|_| "写入失败，请检查磁盘空间和目录权限")?;
         }
+        fs::write(
+            dest.path().join("model.pdf"),
+            crate::pdf::render(&self.view)?,
+        )
+        .map_err(|_| "无法保存 PDF")?;
         dest.disable_cleanup(true);
         Ok(dest.path().to_owned())
     }
@@ -136,6 +141,7 @@ pub struct Job {
     work: Option<TempDir>,
     pub start: Instant,
     pub restore: bool,
+    pub test: bool,
 }
 pub enum Outcome {
     Built(Doc),
@@ -178,6 +184,7 @@ impl Job {
             work: Some(work),
             start: Instant::now(),
             restore,
+            test: false,
         })
     }
     pub fn stage(&self) -> String {
@@ -188,7 +195,7 @@ impl Job {
             let work = result?;
             let dir = work.path().to_owned();
             if dir.join("card.json").exists() {
-                return json_file(&dir.join("card.json"), 16384).map(Outcome::Card);
+                return json_file(&dir.join("card.json"), 524288).map(Outcome::Card);
             }
             Doc::load(dir, Some(work)).map(Outcome::Built)
         })
@@ -239,7 +246,12 @@ pub fn import(path: &Path) -> Result<Value> {
             if v["template"].is_null()
                 || v["template"].as_str().is_some_and(|s| s.len() <= 524288) =>
         {
-            Ok(json!({"format":"drawing.project/1","model":v["model"],"template":v["template"]}))
+            let mut doc =
+                json!({"format":"drawing.project/1","model":v["model"],"template":v["template"]});
+            if let Some(source) = v.get("source") {
+                doc["source"] = source.clone()
+            }
+            Ok(doc)
         }
         Some("drawing.model/1") => Ok(json!({"model":v})),
         _ => Err("请选择 .drawingcad 项目或 drawing.model/1 文件".into()),
@@ -261,7 +273,7 @@ mod tests {
             doc.project
         );
         assert_eq!(doc.scene.instances.len(), 5);
-        for ext in ["step", "dxf", "svg", "stl", "report.json"] {
+        for ext in ["step", "dxf", "svg", "stl", "report.json", "pdf"] {
             assert!(first.join(format!("model.{ext}")).is_file());
         }
     }

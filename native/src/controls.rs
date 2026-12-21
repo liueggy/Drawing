@@ -165,7 +165,7 @@ impl Studio {
             return;
         }
         self.pick = kind;
-        if matches!(kind, Pick::Export | Pick::Batch) {
+        if matches!(kind, Pick::Export | Pick::Batch | Pick::Pdf | Pick::Sketch) {
             self.file.pick_directory()
         } else {
             self.file.pick_file()
@@ -176,7 +176,22 @@ impl Studio {
             return Err("请等待当前任务完成".into());
         }
         match self.pick {
+            Pick::Sketch => {
+                let dir = self.pad.export(&path)?;
+                self.pad.note = format!("已保存到 {}", dir.display());
+                engine::log("sketch.export", 0);
+            }
             Pick::Open => {
+                let v = engine::json_file(&path, 4 << 20)?;
+                if v["format"] == "drawing.sketch/1"
+                    || v["format"] == "drawing.plan/1"
+                    || v.get("sketch").is_some()
+                {
+                    self.pad.load(&v)?;
+                    self.cam.play = false;
+                    self.editor = None;
+                    return Ok(());
+                }
                 let project = engine::import(&path)?;
                 self.launch(json!({"project":project}), false)
             }
@@ -196,6 +211,21 @@ impl Studio {
                 self.agent.image =
                     Some(format!("data:image/jpeg;base64,{}", STANDARD.encode(bytes)));
             }
+            Pick::Pdf => {
+                if self.draft.is_some() {
+                    return Err("请先采纳草案".into());
+                }
+                let file = pdf::save(&path, &self.accepted.view)?;
+                engine::log("pdf.save", 0);
+                self.say(
+                    false,
+                    format!(
+                        "已保存 {}。请在阅读器中按 Ctrl + P，选择实际大小打印。",
+                        file.display()
+                    ),
+                );
+                self.saved_pdf = Some(file);
+            }
             Pick::Batch => {
                 if self.draft.is_some() || self.batch.is_some() {
                     return Err("请先完成审核或等待上一套图纸导出".into());
@@ -211,7 +241,7 @@ impl Studio {
                 self.say(
                     false,
                     format!(
-                        "已导出项目、STEP、STL、DXF、SVG 和报告至 {}",
+                        "已导出项目、STEP、STL、DXF、PDF、SVG 和报告至 {}",
                         dest.display()
                     ),
                 );
@@ -220,9 +250,37 @@ impl Studio {
         Ok(())
     }
     pub(super) fn dialogs(&mut self, ctx: &Context) {
+        if let Some(file) = self.saved_pdf.clone() {
+            let mut visible = true;
+            Window::new("PDF 已保存")
+                .open(&mut visible)
+                .collapsible(false)
+                .resizable(false)
+                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                .show(ctx, |ui| {
+                    ui.set_max_width(420.);
+                    ui.label(file.display().to_string());
+                    small(ui, "打印时请选择实际大小或 100%，避免纸张缩放改变比例。");
+                    ui.horizontal(|ui| {
+                        if primary(ui, "用系统阅读器打开") {
+                            if let Err(e) = pdf::open(&file) {
+                                self.say(false, e)
+                            }
+                            self.saved_pdf = None;
+                        }
+                        if btn(ui, "完成", false) {
+                            self.saved_pdf = None
+                        }
+                    });
+                });
+            if !visible {
+                self.saved_pdf = None
+            }
+        }
         self.file.update(ctx);
         if let Some(path) = self.file.take_picked() {
             if let Err(e) = self.picked(path) {
+                self.pad.note = e.clone();
                 self.say(false, e)
             }
         }
@@ -235,6 +293,20 @@ impl Studio {
  if !self.agent.enabled{self.agent.image=None}
  ui.separator();small(ui,"Ctrl + Enter 发送  ·  图片支持 JPEG");
  small(ui,format!("日志目录    {}",engine::home().display()));
+ ui.separator();
+ ui.horizontal(|ui|{
+     ui.strong(concat!("Drawing Native  ",env!("CARGO_PKG_VERSION")));
+     if ui.add_enabled(self.job.is_none()&&self.batch.is_none(),Button::new("运行离线自检")).clicked(){
+         self.diagnostic.clear();
+         match diagnostics::start(){
+             Ok(job)=>self.job=Some(job),
+             Err(err)=>self.diagnostic=err
+         }
+     }
+ });
+ if self.job.as_ref().is_some_and(|j|j.test){ui.horizontal(|ui|{ui.spinner();small(ui,"正在生成标准样件并检查输出…")});}
+ else if !self.diagnostic.is_empty(){ui.colored_label(BLUE,&self.diagnostic);}
+
  });
         let mut open = true;
         let mut run = false;
@@ -254,7 +326,10 @@ impl Studio {
                 });
         }
         if run {
-            let project = self.editor.take().unwrap();
+            let mut project = self.editor.take().unwrap();
+            if project["model"]["parts"] != self.doc().project["model"]["parts"] {
+                project.as_object_mut().unwrap().remove("source");
+            }
             self.launch(json!({"project":project}), false)
         }
         if !open {

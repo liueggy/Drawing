@@ -24,6 +24,9 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(user,list):
             assert user[1]['image_url']['url'].startswith('data:image/jpeg;base64,')
             value={'ui':'root = Ask("需要多厚？", ["5 mm", "8 mm"])'}
+        elif json.loads(user)['document']=='sketch':
+            assert json.loads(user)['blocked']==4
+            value={'plan':{'format':'drawing.plan/1','title':'添加孔','steps':[{'label':'开孔','command':{'op':'add','entity':{'kind':'circle','layer':1,'x':20,'y':10,'a':3,'b':0}}}]},'extrude':{'thickness':6,'radius':0}}
         else:
             assert json.loads(user)['selection']==0
             value={'action':{'type':'edit','part':'plate','feature':0,'values':{'size':[128,80,8]}}}
@@ -47,7 +50,27 @@ with tempfile.TemporaryDirectory() as directory:
         result=run(d/'agent',req)
         assert result['model']['parts'][0]['features'][0]['size']==[128,80,8]
         assert result['model']['spec']['target']==plate['model']['spec']['target']
+        proposal=run(d/'sketch-agent',dict(req,sketchChat={'entities':[],'blocked':4,'params':{'thickness':6}}))
+        assert proposal['sketchProposal']['extrude']['thickness']==6
         server.shutdown()
+    panel=json.loads(Path('examples/panel.drawing').read_text())
+    source=dict(sketch=panel,params=dict(thickness=6,radius=4,chamfer=0.5))
+    made=run(d/'sketch',dict(project={},extrusion=source))
+    assert made['source']==source
+    assert json.loads((d/'sketch/model.report.json').read_text())['size']==[120,70,6]
+    assert run(d/'reopen',dict(project=made))==made
+    sides=[dict(kind='line',layer=0,x=x,y=y,a=a,b=b) for x,y,a,b in [
+        (0,0,80,0),(0,60,0,0),(80,0,80,40),(80,40,60,60),(0,60,60,60)]]
+    sketch=dict(format='drawing.sketch/1',entities=sides)
+    polygon=dict(project={},extrusion=dict(sketch=sketch,params=dict(thickness=8,radius=0)))
+    assert run(d/'polygon',polygon)['model']['parts'][0]['features'][0]['shape']=='extrude'
+    sides.pop()
+    run(d/'open-loop',polygon,False)
+    bore=dict(sketch=dict(format='drawing.sketch/1',entities=panel['entities'][:5]),params=dict(thickness=8,radius=4,counterbore=dict(diameter=8,depth=3)))
+    result=run(d/'bore',dict(project={},extrusion=bore))
+    assert len(result['model']['parts'][0]['features'])==9
+    bore['params']['counterbore']['depth']=9
+    run(d/'invalid-bore',dict(project={},extrusion=bore),False)
     if '--verify' in sys.argv:
-        for path in (root/'sample',d/'plate',d/'agent'):
+        for path in (root/'sample',d/'plate',d/'agent',d/'sketch',d/'polygon',d/'bore'):
             subprocess.run([sys.executable,'scripts/verify_cad.py',path],check=True)

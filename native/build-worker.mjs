@@ -16,10 +16,9 @@ await build({
 })
 copyFileSync(req.resolve('replicad-opencascadejs'), dest + 'replicad_single.cjs')
 copyFileSync(req.resolve('replicad-opencascadejs/wasm'), dest + 'replicad_single.wasm')
-const prompt = readFileSync('scripts/desktop_agent.py', 'utf8')
-  .split('SYSTEM = """')[1]
-  .split('assembly 的修改')[0]
-writeFileSync(dest + 'prompt.txt', prompt + '仅处理 model 文档。禁止脚本。')
+const prompt = readFileSync('scripts/desktop_agent.py', 'utf8').split('SYSTEM = """')[1]
+
+writeFileSync(dest + 'prompt.txt', prompt)
 copyFileSync(new URL(import.meta.resolve('replicad-opencascadejs')), dest + 'replicad_single.js')
 writeFileSync(dest + 'package.json', JSON.stringify({ type: 'module' }))
 const license = (path) => readFileSync(path, 'utf8')

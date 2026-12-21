@@ -1,3 +1,4 @@
+import { sketchModel } from './sketch.mjs'
 import { writeFileSync } from 'node:fs'
 import { buildModel, projections } from '../ui/model-core.mjs'
 import { cadSheet } from '../ui/cad-sheet.mjs'
@@ -60,10 +61,21 @@ async function run() {
   let input = ''
   process.stdin.setEncoding('utf8')
   for await (const chunk of process.stdin) input += chunk
-  const { project, text, selection, config, image, answerTo, measured, batchPart } = JSON.parse(input)
+  const { project, text, selection, config, image, answerTo, measured, batchPart, extrusion, sketchChat } =
+    JSON.parse(input)
   input = ''
   let { model, template = null } = project
+  let source = project.source
+  if (extrusion) {
+    model = sketchModel(extrusion, project.model?.spec)
+    source = extrusion
+  }
   let reply = ''
+  if (extrusion) {
+    const holes = extrusion.sketch.entities.filter((e) => e.kind === 'circle' && e.layer === 1)
+    const count = holes.length - new Set(holes.map((e) => e.x + ',' + e.y)).size
+    if (count) reply = '已合并 ' + count + ' 个同心通孔，实体取较大孔径，原始草图保留全部圆。'
+  }
   const report = (tool) => writeFileSync('stage', tool)
   if (text) {
     let next
@@ -73,7 +85,17 @@ async function run() {
       try {
         response = await agent.complete(
           agent.settings(config),
-          { document: 'model', text, model, selection, tools, image, answerTo, ...measured },
+          sketchChat
+            ? {
+                document: 'sketch',
+                text,
+                selection,
+                answerTo,
+                entities: sketchChat.entities,
+                blocked: sketchChat.blocked,
+                extrude: sketchChat.params,
+              }
+            : { document: 'model', text, model, selection, tools, image, answerTo, ...measured },
           AbortSignal.timeout(60000),
         )
       } catch {
@@ -93,6 +115,10 @@ async function run() {
         writeFileSync('card.json', JSON.stringify({ title, items, ask: match[1] === 'Ask' }))
         return
       }
+      if (sketchChat) {
+        writeFileSync('card.json', JSON.stringify({ sketchProposal: response }))
+        return
+      }
       next = response.action ? applyAction(model, response.action) : response.model
     } else {
       next = local(text, model, selection)
@@ -100,6 +126,7 @@ async function run() {
         reply = '已调整基体及其所有同名实例。请复核孔深、孔距和装配间隙。'
     }
     model = protectRules(next, model)
+    source = undefined
   }
   if (JSON.stringify(model).length > 131072) throw Error('模型超过大小限制')
   report('kernel')
@@ -111,7 +138,7 @@ async function run() {
     report,
   )
   if (placed) model.instances = placed
-  const preview = batchPart ? null : []
+  const preview = []
   const paths = projections(solid, report)
   report('dxf')
   const { sheet, dxf, dimensions, note, scale, viewBox } = cadSheet(
@@ -143,8 +170,8 @@ async function run() {
   }
   writeFileSync('model.report.json', JSON.stringify(summary, null, 2))
   writeFileSync('model.json', JSON.stringify(model, null, 2))
-  writeFileSync('model.drawingcad', JSON.stringify({ format: 'drawing.project/1', model, template }))
-  if (!batchPart) writeFileSync('view.json', JSON.stringify({ preview, viewBox, reply }))
+  writeFileSync('model.drawingcad', JSON.stringify({ format: 'drawing.project/1', model, template, source }))
+  writeFileSync('view.json', JSON.stringify({ preview, viewBox, reply }))
 }
 run().catch((e) => {
   writeFileSync('error', String(e.message || '建模失败').slice(0, 240))
