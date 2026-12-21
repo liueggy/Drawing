@@ -1,3 +1,13 @@
+import { pack } from './delivery.mjs'
+import vise from '../examples/vise.json'
+import nozzle from '../examples/nozzle.json'
+import { applyAction, protectRules } from './cad-actions.mjs'
+import { configure, differences } from './model-controls.js'
+import { playback } from './playback.js'
+import { images } from './reference.js'
+import { holeCSV } from './holes.mjs'
+import { motionCSV } from './motion-plan.mjs'
+import { validateMotion } from './motion-plan.mjs'
 import example from '../examples/bearing.json'
 import { modelView } from './model-view.js'
 import { viewSheet } from './sheet-view.js'
@@ -21,10 +31,18 @@ const tools = {
     },
   ],
   features:
-    'op add|cut|intersect with shape, optional axis angle then at. box size [w,d,h] radius optional, cylinder radius height (both centered XY from z=0), extrude points [[x,y],...] height, revolve points [[radius,z],...] around Z. Do not duplicate closing point. Optional pattern {grid:[nx,ny],pitch:[dx,dy]} or {count,radius} centers around at. Edge finish {op:fillet|chamfer,z,size} all edges on XY plane z. One connected solid per part.',
+    'op add|cut|intersect with shape, optional axis angle then at. box size [w,d,h] radius optional, cylinder radius height (both centered XY from z=0), sphere radius centered at origin, slot length width height along X, loft sections [{center:[x,y,z],radius:r} or {center:[x,y,z],size:[w,d]}] in increasing Z with optional ruled boolean, extrude points [[x,y],...] height, revolve points [[radius,z],...] around Z. Do not duplicate closing point. Optional pattern {grid:[nx,ny],pitch:[dx,dy]} or {count,radius} centers around at. Edge finish {op:fillet|chamfer,z,size} all edges on XY plane z. One connected solid per part.',
+  actions: ['part(index)', 'edit(part,feature,values)', 'motion(motion)'],
+  motion:
+    'Optional {samples:2..61,tracks:[{index:zero-based instance,axis:X|Y|Z,angle:degrees,pivot:[x,y,z],travel:[dx,dy,dz]}]}. One track per moving instance, rotation about world pivot before translation.',
   limits: '16 parts, 48 instances, 48 features per part, 160 operations total, mm',
 }
 const labels = {
+  reuse: '复用实体',
+  loft: '截面放样',
+  slot: '腰形槽',
+  sphere: '球体',
+  motion: '运动干涉',
   interference: '检查干涉',
   kernel: '加载内核',
   box: '拉伸基体',
@@ -41,6 +59,8 @@ const labels = {
   assemble: '定位装配',
 }
 function local({ text, model, selection }) {
+  if (/平口钳|台钳/.test(text)) return { model: vise }
+  if (/变径接头|放样接头/.test(text)) return { model: nozzle }
   const plan = structuredClone(model || example)
   const ring = text.match(/(\d+)\s*(?:个)?孔/)
   const diameter = text.match(/安装孔(?:直径|孔径)?(?:改为|设为|改成)?\s*(\d+(?:\.\d+)?)/)
@@ -88,6 +108,9 @@ function local({ text, model, selection }) {
 export function createDesk({ solid, save }) {
   let result = null,
     previous = null,
+    pending = false,
+    checking = false,
+    lastError = '',
     viewer,
     paper,
     cancel,
@@ -106,18 +129,54 @@ export function createDesk({ solid, save }) {
   })
   const busy = () => working || chat.busy()
   const fail = (e) => {
-    $('cadError').textContent = e.message || '建模失败'
+    lastError = String(e.message || '建模失败').slice(0, 400)
+    $('cadError').textContent = lastError
   }
+  const photos = images({ external: chat.external, busy, fail })
+  const player = playback({
+    read: () => result,
+    view: () => viewer,
+    edit: () => settings('motion'),
+    scan: () => scan().catch(fail),
+    save,
+  })
+  let packing = false
   function sync() {
     const locked = busy()
+    $('cadPack').hidden = desk.hidden
+    $('cadPack').disabled =
+      packing || locked || pending || !result?.dxf || !!result?.assessment?.some((a) => !a.ok)
+    $('cadPack').title = pending ? '请先审核并采纳模型' : '打包模型、图纸和检查结果'
     $('cadWorking').hidden = !working
     $('stopModel').hidden = !chat.busy()
     $('cancelModel').hidden = !working
     $('sendModel').hidden = locked
-    $('modelReview').hidden = locked || !previous
+    $('modelReview').hidden = locked || !pending
+    $('acceptModel').disabled = !!result?.assessment?.some((item) => !item.ok)
+    $('cadSingle').hidden = selection === null || isSheet || working || !result
+    $('cadPlayback').hidden = isSheet || working || !result
+    $('cadTune').hidden = isSheet || working || !result
+    $('cadHoles').hidden = !isSheet || !result?.holes?.length
+    $('cadRules').disabled = locked || !result
+    for (const id of [
+      'sampleLoft',
+      'sampleVise',
+      'cadSingle',
+      'cadTune',
+      'cadPlayback',
+      'cadHoles',
+      'playMotion',
+      'playHead',
+      'editMotion',
+      'scanMotion',
+      'hideMotion',
+    ])
+      $(id).disabled = locked
+    $('sampleHoles').hidden = !result?.model.parts.some((p) => p.id === 'Housing')
+    photos.sync()
     $('modelSave').disabled = locked || !result
     $('modelHint').textContent = chat.external() ? '外部 Agent' : '本地指令'
-    $('cadLoading').hidden = !working || !!viewer
+    $('cadLoading').hidden = !working || !!viewer || checking
     $('cad3d').classList.toggle('active', !isSheet)
     $('cad2d').classList.toggle('active', isSheet)
     $('cad2d').disabled = locked || !result?.sheet
@@ -141,6 +200,7 @@ export function createDesk({ solid, save }) {
   }
   function pick(index) {
     if (busy()) return
+    player.close()
     selection = index
     viewer?.highlight(index)
     $('cadSelection').hidden = index === null
@@ -149,8 +209,10 @@ export function createDesk({ solid, save }) {
       $('cadSelection').textContent = result.bom.find((b) => b.id === selected).name + ' · #' + (index + 1)
     for (const el of $('modelBOM').children) el.classList.toggle('active', el.dataset.part === selected)
     chat.clear()
+    sync()
   }
   function dispose() {
+    player.close()
     viewer?.dispose()
     viewer = null
     paper?.dispose()
@@ -167,6 +229,7 @@ export function createDesk({ solid, save }) {
     }
   }
   function show(sheet = false) {
+    if (sheet) player.close()
     isSheet = !!(sheet && result?.sheet)
     $('cadPaper').hidden = !isSheet
     $('cadScene').hidden = isSheet
@@ -183,6 +246,31 @@ export function createDesk({ solid, save }) {
   }
   function describe() {
     $('modelBOM').replaceChildren()
+    $('cadDiff').hidden = $('cadAudit').hidden = true
+    $('cadReply').textContent = ''
+    if (result) {
+      const diff = pending ? differences(previous?.model, result.model) : ''
+      $('cadDiff').textContent = diff
+      $('cadDiff').hidden = !diff
+      const audit = $('cadAudit')
+      audit.replaceChildren()
+      for (const { axis, target, actual, ok } of result.assessment || []) {
+        const line = document.createElement('div')
+        line.className = ok ? '' : 'outside'
+        line.textContent =
+          axis +
+          '  ' +
+          actual +
+          ' mm  /  ' +
+          target +
+          ' ± ' +
+          result.model.spec.tolerance +
+          '   ' +
+          (ok ? '符合' : '超差')
+        audit.append(line)
+      }
+      audit.hidden = !audit.children.length
+    }
     if (!result) return
     const { bom, model, warning, checks } = result
     $('cadReply').textContent =
@@ -200,9 +288,20 @@ export function createDesk({ solid, save }) {
         '有 ' + checks.collisions.length + ' 对零件干涉，请检查 #' + (a + 1) + ' 和 #' + (b + 1) + '。',
       )
     } else if (model.instances.length > 1 && !checks.unchecked)
-      $('cadReply').textContent += ' 未检出体积干涉。'
+      $('cadReply').textContent += ' 初始位置未见体积干涉。'
     if (checks.unchecked) notes.push(checks.unchecked + ' 对未完成干涉检查。')
-    if (notes.length) $('cadError').textContent = notes.join(' ')
+    if (result.sweep?.worst) {
+      const { pair, volume } = result.sweep.worst
+      notes.push(
+        '运动干涉 · ' +
+          pair.map((i) => '#' + (i + 1)).join(' 与 ') +
+          ' 最大重叠 ' +
+          Number(volume.toPrecision(5)) +
+          ' mm³。',
+      )
+    }
+    if (result.sweep?.unchecked) notes.push('运动检查未覆盖全部采样对。')
+    if (notes.length) $('cadError').textContent = [lastError, ...notes].filter(Boolean).join(' ')
 
     for (const item of bom) {
       const row = document.createElement('button')
@@ -234,7 +333,17 @@ export function createDesk({ solid, save }) {
   function inspect() {
     return {
       busy: busy(),
-      pending: !!previous,
+      pending,
+      error: lastError || result?.warning || null,
+      assessment: structuredClone(result?.assessment || []),
+      openings: structuredClone(result?.holes || []),
+      motionReport: result?.sweep
+        ? structuredClone({
+            first: result.sweep.first,
+            worst: result.sweep.worst,
+            unchecked: result.sweep.unchecked,
+          })
+        : null,
       selection,
       model: structuredClone(result?.model || null),
       size: result?.size.slice(),
@@ -249,14 +358,14 @@ export function createDesk({ solid, save }) {
     $('cadDetail').textContent = detail
     $('cadLoading').querySelector('strong').textContent = $('cadTool').textContent
     $('cadWorking').dataset.phase = tool
-    if (part && !desk.hidden) {
+    if (part && !desk.hidden && !checking) {
       scene(plan.instances)
       viewer?.add(part).catch(fail)
       $('cadLoading').hidden = !!viewer
     }
     window.dispatchEvent(new CustomEvent('drawing:tool', { detail: { tool, detail } }))
   }
-  async function run(plan, question = 'Agent 提交了建模方案', reply = '', frame = null) {
+  async function run(plan, question = 'Agent 提交了建模方案', reply = '', frame = null, initial = false) {
     if (busy() || solid.running()) throw Error('当前内核正忙，请稍后重试。')
     if (!plan || new TextEncoder().encode(JSON.stringify(plan)).length > 131072)
       throw Error('请提供 128 KB 以内的模型 JSON。')
@@ -264,7 +373,21 @@ export function createDesk({ solid, save }) {
     const template = frame ? frame.text : result?.template,
       frameName = frame ? frame.name : result?.frameName
     open()
-    const reflow = frame ? result?.reflow : null
+    if (model.motion !== undefined) validateMotion(model.motion, model.instances?.length || 0)
+    const sameGeometry =
+      result &&
+      ['title', 'parts', 'instances', 'format'].every(
+        (k) => JSON.stringify(result.model[k]) === JSON.stringify(model[k]),
+      )
+    const reflow =
+      sameGeometry &&
+      Object.keys(model).every((k) => ['title', 'parts', 'instances', 'motion', 'spec', 'format'].includes(k))
+        ? result.reflow
+        : null
+    const motionChanged = JSON.stringify(result?.model.motion) !== JSON.stringify(model.motion)
+    const specChanged = JSON.stringify(result?.model.spec) !== JSON.stringify(model.spec)
+    lastError = ''
+    $('cadDiff').hidden = $('cadAudit').hidden = true
     pick(null)
     dispose()
     working = true
@@ -278,12 +401,21 @@ export function createDesk({ solid, save }) {
       const output = await new Promise((resolve, reject) => {
         cancel = solid.stage(
           null,
-          { model, template, reflow, progress: (data) => progress(data, model) },
+          {
+            model,
+            template,
+            reflow,
+            cache: reflow ? null : result?.cache,
+            progress: (data) => progress(data, model),
+          },
           (r) => (r.error ? reject(Error(r.error)) : resolve(r)),
         )
       })
-      previous = previous || result
+      if (!pending) previous = result
+      pending = !initial
       result = { ...(reflow ? result : null), ...output, model, template, frameName, reply }
+      if (motionChanged || !reflow) delete result.sweep
+      if (result.sheet) delete result.warning
     } catch (e) {
       dispose()
       fail(e)
@@ -292,23 +424,88 @@ export function createDesk({ solid, save }) {
       cancel = null
       working = false
       describe()
-      show(!!frame)
+      show(!!frame || specChanged)
     }
     return inspect()
   }
-  async function request(text) {
+  async function scan() {
+    if (!result?.model.motion || busy() || solid.running()) throw Error('请先设置轨迹或等待当前任务完成。')
+    player.stop()
+    const model = result.model
+    checking = working = true
+    lastError = $('cadError').textContent = ''
+    sync()
+    progress({ tool: 'kernel', detail: 'Open CASCADE' }, model)
+    try {
+      const { sweep } = await new Promise((resolve, reject) => {
+        cancel = solid.stage(
+          null,
+          { model, cache: result.cache, motionOnly: true, progress: (d) => progress(d, model) },
+          (r) => (r.error ? reject(Error(r.error)) : resolve(r)),
+        )
+      })
+      result.sweep = sweep
+      if (player.visible()) player.report()
+      return structuredClone(sweep)
+    } finally {
+      cancel = null
+      checking = working = false
+      sync()
+      describe()
+      if (!desk.hidden && !viewer) show()
+    }
+  }
+  function openMotion() {
+    if (!result?.model.motion) return settings('motion')
+    if (exploded) {
+      viewer?.explode(0)
+      exploded = false
+    }
+    pick(null)
+    show(false)
+    player.open()
+  }
+  function settings(kind) {
+    if (busy() || !result) return
+    player.stop()
+    configure(kind, result.model, selection, async (model) => {
+      try {
+        await run(model, { spec: '调整验收与制图规范', tune: '微调模型参数', motion: '设置装配运动' }[kind])
+        if (kind === 'motion' && model.motion && !desk.hidden) openMotion()
+      } catch (e) {
+        fail(e)
+      }
+    })
+  }
+  async function request(text, withPhoto = false) {
     text = text.trim()
+    if (withPhoto && photos.has() && !text) text = '按参考图建立可编辑的近似模型'
     if (!text || busy()) return
     open()
+    player.stop()
     $('cadError').textContent = ''
     $('modelQuestion').hidden = false
     $('modelQuestion').textContent = text
     try {
-      const response = await chat.run({ text, ...inspect(), tools }, local)
+      const { plan, context } = withPhoto ? photos.prepare() : {}
+      const response = plan
+        ? { model: plan, reply: '按图片轮廓估算，请核对尺寸。' }
+        : await chat.run({ text, ...inspect(), tools, ...context }, local)
+      if (!response || ['model', 'action', 'ui'].filter((k) => response[k] !== undefined).length !== 1)
+        throw Error('每次只允许返回一个建模动作或一张审核卡片。')
       if (response.ui !== undefined) {
         chat.show(response.ui, text)
         $('cadReply').textContent = response.reply || ''
-      } else await run(response.model, text, String(response.reply || '').slice(0, 200))
+      } else {
+        const next = response.action ? applyAction(result?.model, response.action) : response.model
+        await run(
+          protectRules(next, result?.model),
+          text,
+          (context?.image ? '图片推断，需复核。' : '') + String(response.reply || '').slice(0, 200),
+        )
+        if (withPhoto) photos.clear()
+        if (response.action?.type === 'motion' && !desk.hidden) openMotion()
+      }
       chat.remember(text, response)
       $('modelPrompt').value = ''
     } catch (e) {
@@ -318,7 +515,7 @@ export function createDesk({ solid, save }) {
   $('modelTab').hidden = false
   $('modelTab').onclick = () => {
     open()
-    if (!result && !busy()) run(example, '生成一套法兰轴承座装配').catch(fail)
+    if (!result && !busy()) run(example, '生成一套法兰轴承座装配', '', null, true).catch(fail)
   }
   $('modelBack').onclick = () => {
     dispose()
@@ -326,20 +523,25 @@ export function createDesk({ solid, save }) {
     document.body.classList.remove('modeling')
     $('modelTab').hidden = false
     $('modelBack').hidden = true
+    $('cadPack').hidden = true
     window.dispatchEvent(new Event('resize'))
     appear(document.querySelector('main'))
   }
   $('acceptModel').onclick = () => {
     previous = null
+    pending = false
+    describe()
     sync()
   }
   $('rejectModel').onclick = () => {
     dispose()
     result = previous
     previous = null
+    pending = false
+    lastError = ''
     pick(null)
     $('cadError').textContent = ''
-    $('modelQuestion').textContent = '已恢复上次采纳的模型'
+    $('modelQuestion').textContent = result ? '已恢复上次采纳的模型' : '已放弃模型'
     describe()
     show()
   }
@@ -347,10 +549,27 @@ export function createDesk({ solid, save }) {
   $('cad2d').onclick = () => show(true)
   $('modelFit').onclick = () => (isSheet ? paper?.reset() : viewer?.reset())
   $('modelExplode').onclick = () => {
+    player.close()
     exploded = !exploded
     viewer?.explode(Number(exploded))
     sync()
   }
+  $('cadPlayback').onclick = () => (player.visible() ? player.close() : openMotion())
+  $('cadRules').onclick = () => settings('spec')
+  $('cadTune').onclick = () => settings('tune')
+  $('cadSingle').onclick = () =>
+    run(applyAction(result.model, { type: 'part', index: selection }), '单独出图', '', {
+      text: result.template,
+      name: result.frameName,
+    }).catch(fail)
+  $('cadHoles').onclick = () => save(holeCSV(result.holes), 'openings.csv')
+  $('sampleVise').onclick = () =>
+    run(vise, '双导杆平口钳 · 同步运动')
+      .then(() => {
+        if (!desk.hidden) openMotion()
+      })
+      .catch(fail)
+  $('sampleLoft').onclick = () => run(nozzle, '放样偏心变径接头').catch(fail)
   $('cancelModel').onclick = () => cancel?.()
   for (const [id, text] of [
     ['sampleAssembly', '完整装配'],
@@ -360,12 +579,25 @@ export function createDesk({ solid, save }) {
     $(id).onclick = () => request(text)
   $('modelComposer').onsubmit = (e) => {
     e.preventDefault()
-    request($('modelPrompt').value)
+    request($('modelPrompt').value, true)
   }
   $('modelPrompt').onkeydown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault()
       $('modelComposer').requestSubmit()
+    }
+  }
+  $('cadPack').onclick = async () => {
+    if (packing || pending || !result || busy()) return
+    packing = true
+    sync()
+    try {
+      save(await pack(result), 'Drawing-CAD.zip')
+    } catch (e) {
+      fail(e)
+    } finally {
+      packing = false
+      sync()
     }
   }
   $('modelSave').onclick = () => save(JSON.stringify(result.model, null, 2), 'model.json')
@@ -392,8 +624,16 @@ export function createDesk({ solid, save }) {
   window.DrawingCAD = Object.freeze({
     tools: () => structuredClone(tools),
     inspect,
-    run: (model) => run(model),
-    request,
+    run: (model) => run(protectRules(model, result?.model)),
+    action: (action) => run(protectRules(applyAction(result?.model, action), result.model)),
+    scan,
+    csv: (kind) =>
+      kind === 'motion' && result?.sweep
+        ? motionCSV(result.sweep)
+        : kind === 'holes' && result?.holes.length
+          ? holeCSV(result.holes)
+          : null,
+    request: (text) => request(text),
     file: (ext) => (['step', 'stl', 'dxf'].includes(ext) && !busy() ? (result?.[ext] ?? null) : null),
     cancel: () => {
       if (chat.busy()) $('stopModel').click()

@@ -1,0 +1,105 @@
+{
+  "format": "drawing.model/1",
+  "title": "双导杆平口钳",
+  "parts": [
+    {
+      "id": "Frame",
+      "name": "钳座",
+      "color": "#627fb3",
+      "features": [
+        { "op": "add", "shape": "box", "size": [150, 92, 10], "radius": 8 },
+        { "op": "chamfer", "z": 10, "size": 1 },
+        {
+          "op": "cut",
+          "shape": "slot",
+          "length": 24,
+          "width": 8,
+          "height": 12,
+          "at": [-48, -37, -1],
+          "pattern": { "grid": [2, 2], "pitch": [96, 74] }
+        },
+        { "op": "add", "shape": "box", "size": [14, 62, 44], "at": [-60, 0, 10], "radius": 2 },
+        { "op": "add", "shape": "box", "size": [14, 62, 44], "at": [60, 0, 10], "radius": 2 },
+        {
+          "op": "cut",
+          "shape": "cylinder",
+          "radius": 6.5,
+          "height": 20,
+          "axis": "Y",
+          "angle": 90,
+          "at": [50, 0, 38]
+        }
+      ]
+    },
+    {
+      "id": "Guide",
+      "name": "导杆",
+      "color": "#cad3e2",
+      "features": [{ "op": "add", "shape": "cylinder", "radius": 5, "height": 106 }]
+    },
+    {
+      "id": "Jaw",
+      "name": "滑动钳口",
+      "color": "#e79946",
+      "features": [
+        { "op": "add", "shape": "box", "size": [18, 62, 42], "radius": 2 },
+        { "op": "chamfer", "z": 42, "size": 1 },
+        {
+          "op": "cut",
+          "shape": "cylinder",
+          "radius": 5.25,
+          "height": 20,
+          "axis": "Y",
+          "angle": 90,
+          "at": [-10, -18, 12],
+          "pattern": { "grid": [1, 2], "pitch": [0, 36] }
+        }
+      ]
+    },
+    {
+      "id": "Screw",
+      "name": "调节轴",
+      "color": "#99acc7",
+      "features": [
+        {
+          "op": "add",
+          "shape": "revolve",
+          "points": [
+            [0, 0],
+            [6, 0],
+            [6, 102],
+            [10, 105],
+            [10, 118],
+            [9, 119],
+            [0, 119]
+          ]
+        },
+        {
+          "op": "add",
+          "shape": "cylinder",
+          "radius": 2.5,
+          "height": 56,
+          "axis": "X",
+          "angle": 90,
+          "at": [0, 28, 111]
+        },
+        { "op": "add", "shape": "sphere", "radius": 4, "at": [0, -28, 111] },
+        { "op": "add", "shape": "sphere", "radius": 4, "at": [0, 28, 111] }
+      ]
+    }
+  ],
+  "instances": [
+    { "part": "Frame" },
+    { "part": "Guide", "at": [-53, -18, 24], "axis": "Y", "angle": 90, "explode": [0, -45, 18] },
+    { "part": "Guide", "at": [-53, 18, 24], "axis": "Y", "angle": 90, "explode": [0, 45, 18] },
+    { "part": "Jaw", "at": [15, 0, 12], "explode": [0, 0, 60] },
+    { "part": "Screw", "at": [24, 0, 38], "axis": "Y", "angle": 90, "explode": [58, 0, 0] }
+  ],
+  "motion": {
+    "samples": 13,
+    "tracks": [
+      { "index": 3, "axis": "X", "angle": 0, "pivot": [0, 0, 0], "travel": [-48, 0, 0] },
+      { "index": 4, "axis": "X", "angle": 720, "pivot": [24, 0, 38], "travel": [-48, 0, 0] }
+    ]
+  }
+}

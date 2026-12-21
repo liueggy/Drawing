@@ -7,6 +7,7 @@
 <div class="project"><i data-lucide="folder-open"></i><span id="projectName">环境传感器模组</span> <span id="saved">本地项目</span></div>
 <div class="space"></div>
 <button id="modelTab" hidden><i data-lucide="boxes"></i>零件与装配</button>
+<button id="cadPack" hidden><i data-lucide="download"></i>导出整套</button>
 <button id="modelBack" hidden><i data-lucide="panel-left"></i>返回工作台</button>
 <button id="load" title="打开草图或装配参数"><i data-lucide="folder-input"></i><span>打开</span></button><input id="file" type="file" accept=".json,.drawing" hidden>
 <button id="save" aria-label="保存当前文档" data-tooltip="保存当前文档  Ctrl+S" data-placement="bottom"><i data-lucide="save"></i><span>保存</span></button>
@@ -180,22 +181,29 @@
 <div id="modelUI" class="agentCard" hidden></div>
 <div id="cadWorking" role="status" hidden><i data-lucide="workflow"></i><strong id="cadTool"></strong><span id="cadDetail"></span></div>
 <div id="cadReply" role="status"></div>
+<div id="cadAudit" hidden></div><div id="cadDiff" hidden></div>
 <div id="modelBOM"></div>
 <div id="modelReview" hidden><button id="rejectModel">放弃</button><button id="acceptModel" class="primary"><i data-lucide="check"></i>采纳模型</button></div>
 <div id="cadError" role="alert"></div>
 </div>
 <div class="composerFoot">
-<div class="group" id="cadSuggestions"><button id="samplePart">法兰座零件</button><button id="sampleAssembly">完整装配</button><button id="sampleHoles">改为 8 孔</button></div>
+<div class="group" id="cadSuggestions"><button id="samplePart">法兰座零件</button><button id="sampleAssembly">完整装配</button><button id="sampleVise">平口钳</button><button id="sampleLoft">变径接头</button><button id="sampleHoles" hidden>改为 8 孔</button></div>
 <form id="modelComposer">
+<div id="photoBox" hidden>
+<div class="group"><img id="refThumb" alt="参考图"><select aria-label="图片建模方式" id="photoMode"><option value="holes">轮廓与孔</option><option value="outline">仅外轮廓</option><option value="turn">右侧回转</option><option id="visionMode" value="vision">发送至外部视觉模型</option></select><button type="button" id="photoRemove" title="移除图片"><i data-lucide="x"></i></button></div>
+<div class="photoDims"><label>宽 mm<input id="photoWidth" type="number" min="1" max="2000" step="any" value="100"></label><label id="depthField">厚 mm<input id="photoDepth" type="number" min="0.1" max="1000" step="any" value="6"></label><label id="thresholdField">阈值<input id="photoThreshold" type="number" min="5" max="240" value="64"></label></div>
+<small id="photoNote"></small>
+</div>
 <div id="cadSelection" hidden></div>
 <textarea id="modelPrompt" rows="2" maxlength="1200" placeholder="描述零件或修改，例如「安装孔直径改为 10 mm」" aria-label="建模要求"></textarea>
-<div class="group"><span id="modelHint"></span><div class="space"></div><button type="button" id="stopModel" hidden>停止</button><button type="button" id="cancelModel" hidden>停止</button><button id="sendModel" class="primary" title="发送建模要求"><i data-lucide="arrow-up"></i></button></div>
+<div class="group"><button id="photoAdd" type="button" title="添加参考图，也可拖入或粘贴"><i data-lucide="image-plus"></i></button><input type="file" accept="image/png,image/jpeg,image/webp" id="photoFile" hidden><span id="modelHint"></span><div class="space"></div><button type="button" id="stopModel" hidden>停止</button><button type="button" id="cancelModel" hidden>停止</button><button id="sendModel" class="primary" title="发送建模要求"><i data-lucide="arrow-up"></i></button></div>
 </form></div>
 </aside>
 <div id="modelArea">
 <div class="tabs">
 <div class="workTabs"><button id="cad3d"><i data-lucide="boxes"></i>三维模型</button><button id="cad2d"><i data-lucide="drafting-compass"></i>工程图</button></div>
 <div class="space"></div>
+<button id="cadRules" title="尺寸验收和制图规范"><i data-lucide="ruler"></i>规范</button>
 <button id="cadTemplate" title="导入 DXF 图框"><i data-lucide="folder-input"></i>图纸模板</button>
 <button id="cadDefault" hidden>恢复默认</button>
 <button id="cadStep"><i data-lucide="download"></i>STEP</button>
@@ -205,8 +213,23 @@
 <div id="cadStage">
 <div id="cadScene"></div><div id="cadPaper" hidden></div>
 <div id="cadActions" class="group">
+<button id="cadSingle" hidden><i data-lucide="box"></i>单件出图</button>
+<button id="cadTune"><i data-lucide="sliders-horizontal"></i>微调</button>
+<button id="cadPlayback"><i data-lucide="play"></i>运动</button>
+<button id="cadHoles" hidden><i data-lucide="download"></i>孔表</button>
 <button id="modelFit" title="适应窗口"><i data-lucide="scan"></i></button>
 <button id="modelExplode"><i data-lucide="layers"></i>分解</button>
+</div>
+<div id="motionTimeline" hidden>
+<div class="group">
+<button id="playMotion" title="播放或暂停"><i data-lucide="play"></i><span hidden><i data-lucide="pause"></i></span></button>
+<input id="playHead" type="range" min="0" max="1000" value="0" aria-label="运动进度">
+<output id="playTime">0%</output>
+<button id="editMotion" title="设置运动轨迹"><i data-lucide="sliders-horizontal"></i></button>
+<button id="scanMotion" class="primary">检查干涉</button>
+<button id="saveMotion" title="下载运动检查 CSV"><i data-lucide="download"></i></button>
+<button id="hideMotion" title="回到初始位置"><i data-lucide="x"></i></button></div>
+<div id="motionStatus" role="status"></div>
 </div>
 <div id="cadLoading" hidden><span></span><strong>加载建模内核</strong></div>
 </div>
@@ -215,7 +238,13 @@
 <input id="cadFile" type="file" accept=".json" hidden><input id="templateFile" type="file" accept=".dxf" hidden>
 </section>
 
-<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.9</span></footer>
+<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.10</span></footer>
+<dialog id="cadSettings" aria-labelledby="settingsTitle">
+<form id="paramForm">
+<div class="panelTitle"><span id="settingsTitle"></span><button type="button" id="settingsClose" title="取消"><i data-lucide="x"></i></button></div>
+<div id="settingsFields"></div><div id="settingsError" role="alert"></div>
+<div class="group"><button type="button" id="settingsCancel">取消</button><button id="paramSubmit" class="primary">预览修改</button></div>
+</form></dialog>
 <dialog id="examplesDialog"><div class="panelTitle">本地指令示例<button id="hideExamples" title="关闭"><i data-lucide="x"></i></button></div>
 <section><p>先点选板件，也可以直接指定板件名称。多个参数用逗号隔开，单位为毫米。
 </p><button>加厚一点</button><button>底板厚度改为 4 mm</button><p>点击示例填入输入框。</p>

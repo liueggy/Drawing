@@ -1,0 +1,307 @@
+import { rules, scales } from './rules.mjs'
+import { validateMotion } from './motion-plan.mjs'
+const $ = (id) => document.getElementById(id)
+const element = (type, text = '') => {
+  const el = document.createElement(type)
+  el.textContent = text
+  return el
+}
+const types = {
+  box: '方体',
+  slot: '腰形槽',
+  loft: '放样',
+  sphere: '球体',
+  extrude: '轮廓拉伸',
+  revolve: '回转',
+  cylinder: '圆柱',
+  chamfer: '倒角',
+  fillet: '圆角',
+}
+const labels = {
+  at: '位置',
+  angle: '转角 °',
+  radius: '半径',
+  size: '尺寸',
+  height: '高度',
+  width: '宽度',
+  length: '长度',
+  z: 'Z 平面',
+  count: '数量',
+  pitch: '间距',
+  grid: '阵列',
+  center: '中心',
+}
+export function configure(kind, source, selection, apply) {
+  const dialog = $('cadSettings'),
+    box = $('settingsFields')
+  const model = structuredClone(source)
+  box.replaceChildren()
+  $('settingsError').textContent = ''
+  $('settingsTitle').textContent = {
+    spec: '验收与制图规范',
+    tune: '微调模型 · mm',
+    motion: '刚体运动 · 世界坐标',
+  }[kind]
+  $('paramSubmit').textContent = kind === 'motion' ? '预览轨迹' : '预览修改'
+  const group = (target = box) => {
+    const el = element('div')
+    el.className = 'paramRow'
+    target.append(el)
+    return el
+  }
+  function field(parent, title, el, id) {
+    const label = element('label', title)
+    label.append(el)
+    if (id) el.id = id
+    parent.append(label)
+    return el
+  }
+  function select(parent, title, items, value, id) {
+    const el = element('select')
+    for (const [v, label] of items) el.add(new Option(label, String(v)))
+    el.value = String(value)
+    return field(parent, title, el, id)
+  }
+  function num(parent, title, value, id, optional = false) {
+    const el = element('input')
+    el.type = 'number'
+    el.step = 'any'
+    el.required = !optional
+    el.value = value ?? ''
+    el.placeholder = '不限'
+    return field(parent, title, el, id)
+  }
+  function vec(parent, label, values, id) {
+    const row = group(parent)
+    const inputs = values.map((v, i) => num(row, label + ' ' + 'XYZ'[i], v, id + i))
+    return () => inputs.map((el) => el.valueAsNumber)
+  }
+  const instances = model.instances.map((it, i) => [
+    i,
+    '#' + (i + 1) + '  ' + model.parts.find((p) => p.id === it.part).name,
+  ])
+  let submit
+  if (kind === 'spec') {
+    const s = rules(model.spec)
+    const row = group()
+    const dims = s.target.map((v, i) => num(row, '目标 ' + 'XYZ'[i] + ' mm', v, 'target' + i, true))
+    const opts = group()
+    const tolerance = num(opts, '允许偏差 ± mm', s.tolerance, 'targetTol')
+    tolerance.min = '0'
+    const scale = select(
+      opts,
+      '图纸比例',
+      [[0, '自动'], ...scales.map((v) => [v, v >= 1 ? v + ' : 1' : '1 : ' + Math.round(1 / v)])],
+      s.scale,
+      'sheetScale',
+    )
+    const digits = select(
+      opts,
+      '小数位上限',
+      [0, 1, 2, 3].map((i) => [i, i + ' 位']),
+      s.digits,
+      'sheetDigits',
+    )
+    const switches = group()
+    const hidden = select(
+      switches,
+      '隐藏线',
+      [
+        [1, '显示'],
+        [0, '隐藏'],
+      ],
+      +s.hidden,
+      'sheetHidden',
+    )
+    const iso = select(
+      switches,
+      '轴测图',
+      [
+        [1, '显示'],
+        [0, '隐藏'],
+      ],
+      +s.iso,
+      'sheetIso',
+    )
+    box.append(element('small', '目标是整个模型的外形尺寸。留空的方向不做验收。'))
+    submit = () => {
+      model.spec = rules({
+        target: dims.map((el) => (el.value === '' ? null : el.valueAsNumber)),
+        tolerance: tolerance.valueAsNumber,
+        scale: +scale.value,
+        digits: +digits.value,
+        hidden: !!+hidden.value,
+        iso: !!+iso.value,
+      })
+    }
+  } else if (kind === 'motion') {
+    const row = group()
+    const moving = select(
+      row,
+      '运动实例',
+      instances,
+      selection ?? model.motion?.tracks[0]?.index ?? 0,
+      'trackIndex',
+    )
+    const sample = num(row, '采样数', model.motion?.samples ?? 13, 'trackSamples')
+    sample.min = 2
+    sample.max = 61
+    sample.step = 1
+    const params = element('div')
+    box.append(params)
+    const render = () => {
+      params.replaceChildren()
+      const index = +moving.value
+      const track = model.motion?.tracks.find((t) => t.index === index)
+      const line = group(params)
+      const axis = select(
+        line,
+        '旋转轴',
+        ['X', 'Y', 'Z'].map((a) => [a, a]),
+        track?.axis ?? 'Z',
+        'trackAxis',
+      )
+      const angle = num(line, '总转角 °', track?.angle ?? 360, 'trackAngle')
+      const pivot = vec(params, '支点', track?.pivot ?? model.instances[index].at ?? [0, 0, 0], 'pivot')
+      const travel = vec(params, '行程', track?.travel ?? [0, 0, 0], 'travel')
+      const keep = select(
+        group(params),
+        '其他轨迹',
+        [
+          [1, '同步播放'],
+          [0, '仅移动本件'],
+        ],
+        1,
+        'keepTracks',
+      )
+      params.append(element('small', '先绕支点旋转，再沿行程平移。输入零转角与零行程可移除该轨迹。'))
+      submit = () => {
+        const tracks = keep.value === '1' ? (model.motion?.tracks.filter((t) => t.index !== index) ?? []) : []
+        if (angle.valueAsNumber || travel().some((v) => v !== 0))
+          tracks.push({
+            index,
+            axis: axis.value,
+            angle: angle.valueAsNumber,
+            pivot: pivot(),
+            travel: travel(),
+          })
+        if (!tracks.length) delete model.motion
+        else model.motion = validateMotion({ tracks, samples: sample.valueAsNumber }, model.instances.length)
+      }
+    }
+    moving.onchange = render
+    render()
+  } else {
+    const index = select(group(), '实例', instances, selection ?? 0, 'tuneIndex')
+    const area = element('div')
+    box.append(area)
+    const render = () => {
+      area.replaceChildren()
+      const instance = model.instances[+index.value]
+      const part = model.parts.find((p) => p.id === instance.part)
+      const items = part.features.map((f, i) => [
+        i,
+        i +
+          1 +
+          ' · ' +
+          ({ add: '合并', cut: '切除', intersect: '相交' }[f.op] || '') +
+          (types[f.shape || f.op] || f.op),
+      ])
+      items.push([-1, '装配位置 · 仅当前实例'])
+      const feature = select(group(area), '特征', items, 0, 'tuneFeature')
+      const params = element('div')
+      area.append(params)
+      const fields = () => {
+        params.replaceChildren()
+        const f = part.features[+feature.value],
+          changes = []
+        if (!f) {
+          const at = vec(params, '位置', instance.at ?? [0, 0, 0], 'instanceAt')
+          const row = group(params)
+          const axis = select(
+            row,
+            '旋转轴',
+            ['X', 'Y', 'Z'].map((a) => [a, a]),
+            instance.axis || 'Z',
+            'instanceAxis',
+          )
+          const angle = num(row, '角度 °', instance.angle ?? 0, 'instanceAngle')
+          submit = () => Object.assign(instance, { at: at(), axis: axis.value, angle: angle.valueAsNumber })
+          return
+        }
+        const write = (obj, key, row, name, id) => {
+          const el = num(row, name, obj[key], id)
+          changes.push(() => {
+            obj[key] = el.valueAsNumber
+          })
+        }
+        function visit(o, prefix = '') {
+          for (const [key, val] of Object.entries(o)) {
+            const name = prefix + (labels[key] || key)
+            if (typeof val === 'number') write(o, key, group(params), name, 'feature-' + key)
+            else if (Array.isArray(val)) {
+              if (val.every(Number.isFinite)) {
+                const row = group(params)
+                val.forEach((v, i) => write(val, i, row, name + ' ' + 'XYZ'[i], 'feature-' + key + i))
+              } else val.forEach((v, i) => visit(v, (key === 'sections' ? '截面' : '顶点') + (i + 1) + ' · '))
+            } else if (val && typeof val === 'object') visit(val)
+          }
+        }
+        visit(f)
+        const count = model.instances.filter((i) => i.part === part.id).length
+        if (count > 1)
+          params.append(element('small', '该定义由 ' + count + ' 个实例共用，修改会同步到所有实例。'))
+        submit = () => changes.forEach((change) => change())
+      }
+      feature.onchange = fields
+      fields()
+    }
+    index.onchange = render
+    render()
+  }
+  $('settingsClose').onclick = $('settingsCancel').onclick = () => dialog.close()
+  $('paramForm').onsubmit = (e) => {
+    e.preventDefault()
+    try {
+      submit()
+      dialog.close()
+      apply(model)
+    } catch (err) {
+      $('settingsError').textContent = err.message
+    }
+  }
+  dialog.showModal()
+}
+
+export function differences(base, next) {
+  if (!base) return ''
+  const changes = []
+  if (JSON.stringify(base.spec) !== JSON.stringify(next.spec)) changes.push('验收与制图规范')
+  if (JSON.stringify(base.motion) !== JSON.stringify(next.motion)) changes.push('运动轨迹')
+  if (JSON.stringify(base.instances) !== JSON.stringify(next.instances)) changes.push('装配位置或实例')
+  for (const p of next.parts) {
+    const prior = base.parts.find((x) => x.id === p.id)
+    if (!prior) {
+      changes.push('新增 ' + p.name)
+      continue
+    }
+    if (prior.features.length !== p.features.length)
+      changes.push(p.name + ' 特征数 ' + prior.features.length + ' → ' + p.features.length)
+    p.features.forEach((f, i) => {
+      const a = prior.features[i]
+      if (!a || JSON.stringify(a) === JSON.stringify(f)) return
+      const keys = Object.keys(f).filter((key) => JSON.stringify(a[key]) !== JSON.stringify(f[key]))
+      const key = keys[0]
+      const scalar = keys.length === 1 && Number.isFinite(a[key]) && Number.isFinite(f[key])
+      changes.push(
+        p.name +
+          ' #' +
+          (i + 1) +
+          ' ' +
+          (scalar ? (labels[key] || key) + ' ' + a[key] + ' → ' + f[key] : '特征变更'),
+      )
+    })
+  }
+  for (const p of base.parts) if (!next.parts.some((x) => x.id === p.id)) changes.push('移除 ' + p.name)
+  return changes.slice(0, 4).join(' · ') + (changes.length > 4 ? ' 等 ' + changes.length + ' 项' : '')
+}

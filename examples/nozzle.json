@@ -1,0 +1,42 @@
+{
+  "format": "drawing.model/1",
+  "title": "偏心变径接头",
+  "parts": [
+    {
+      "id": "Adapter",
+      "name": "放样接头",
+      "color": "#778dbe",
+      "features": [
+        { "op": "add", "shape": "box", "size": [96, 80, 8], "radius": 8 },
+        {
+          "op": "add",
+          "shape": "loft",
+          "sections": [
+            { "center": [0, 0, 8], "radius": 32 },
+            { "center": [8, 0, 46], "radius": 18 },
+            { "center": [8, 0, 58], "radius": 18 }
+          ]
+        },
+        {
+          "op": "cut",
+          "shape": "loft",
+          "sections": [
+            { "center": [0, 0, -1], "radius": 28 },
+            { "center": [0, 0, 8], "radius": 28 },
+            { "center": [8, 0, 46], "radius": 14 },
+            { "center": [8, 0, 60], "radius": 14 }
+          ]
+        },
+        {
+          "op": "cut",
+          "shape": "cylinder",
+          "radius": 4,
+          "height": 12,
+          "at": [-38, -30, -1],
+          "pattern": { "grid": [2, 2], "pitch": [76, 60] }
+        }
+      ]
+    }
+  ],
+  "instances": [{ "part": "Adapter" }]
+}

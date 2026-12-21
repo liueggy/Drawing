@@ -1,3 +1,4 @@
+import { assess } from './rules.mjs'
 import { buildModel, projections } from './model-core.mjs'
 import { cadSheet } from './cad-sheet.mjs'
 import init from 'replicad-opencascadejs'
@@ -27,24 +28,50 @@ self.onmessage = async ({ data }) => {
       if (data.reflow) {
         report('dxf', 'DXF · mm')
         const { paths, bounds } = data.reflow
-        self.postMessage(
-          cadSheet(paths, bounds, data.model.title, data.model.instances.length, data.template),
-        )
+        self.postMessage({
+          ...cadSheet(
+            paths,
+            bounds,
+            data.model.title,
+            data.model.instances.length,
+            data.template,
+            data.model.spec,
+            data.reflow.holes,
+          ),
+          assessment: assess(data.reflow.size, data.model.spec),
+        })
+
         return
       }
       report('kernel', 'Open CASCADE')
       const oc = await kernel(data.packed)
-      const { solid, bounds, ...out } = buildModel(oc, data.model, report)
+      const { solid, bounds, ...out } = buildModel(oc, data.model, report, {
+        cache: data.cache || [],
+        motionOnly: data.motionOnly,
+      })
+      if (data.motionOnly) {
+        self.postMessage(out)
+        return
+      }
       try {
         const paths = projections(solid, report)
-        if (paths.reduce((n, p) => n + p[0].length + p[1].length, 0) < 1500000) out.reflow = { paths, bounds }
+        if (paths.reduce((n, p) => n + p[0].length + p[1].length, 0) < 1500000)
+          out.reflow = { paths, bounds, holes: out.holes, size: out.size }
         report('dxf', 'DXF · mm')
         Object.assign(
           out,
-          cadSheet(paths, bounds, data.model.title, data.model.instances.length, data.template),
+          cadSheet(
+            paths,
+            bounds,
+            data.model.title,
+            data.model.instances.length,
+            data.template,
+            data.model.spec,
+            out.holes,
+          ),
         )
       } catch (e) {
-        if (data.template) throw e
+        if (data.template || data.model.spec?.scale) throw e
         out.warning = e.message || '无法生成三视图'
       }
       self.postMessage(out)

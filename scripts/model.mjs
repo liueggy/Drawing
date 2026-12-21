@@ -1,3 +1,5 @@
+import { motionCSV } from '../ui/motion-plan.mjs'
+import { holeCSV } from '../ui/holes.mjs'
 import { readFile, writeFile, mkdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import init from 'replicad-opencascadejs'
@@ -10,10 +12,11 @@ async function run() {
     throw Error('输入文件过大')
   const model = JSON.parse(await readFile(file, 'utf8'))
   const report = (tool, detail) => console.error(JSON.stringify({ tool, detail }))
-  const { solid, bounds, size, bom, step, stl, checks } = buildModel(
+  const { solid, bounds, size, bom, step, stl, checks, assessment, holes, sweep } = buildModel(
     await init({ print: () => {} }),
     model,
     report,
+    { sweep: true },
   )
   const { dxf, sheet, scale } = cadSheet(
     projections(solid, report),
@@ -21,14 +24,27 @@ async function run() {
     model.title,
     model.instances.length,
     frame && (await readFile(frame, 'utf8')),
+    model.spec,
+    holes,
   )
-  const summary = { size, scale, checks, bom: bom.map(({ mesh, ...data }) => data) }
+  const summary = {
+    size,
+    scale,
+    checks,
+    assessment,
+    holes,
+    motion: sweep && { first: sweep.first, worst: sweep.worst, unchecked: sweep.unchecked },
+    bom: bom.map(({ mesh, ...data }) => data),
+  }
   await mkdir(out)
   for (const [ext, data] of Object.entries({
     step,
     stl,
     dxf,
     svg: sheet,
+    ...(holes.length ? { 'holes.csv': new Blob([holeCSV(holes)]) } : {}),
+    ...(sweep ? { 'motion.csv': new Blob([motionCSV(sweep)]) } : {}),
+    'report.json': new Blob([JSON.stringify(summary, null, 2)]),
     json: new Blob([JSON.stringify(model, null, 2)]),
   }))
     await writeFile(join(out, 'model.' + ext), new Uint8Array(await data.arrayBuffer()), { flag: 'wx' })

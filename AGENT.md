@@ -2,7 +2,13 @@
 
 ## 零件与装配
 
-完整版的 DrawingCAD.run 接受 drawing.model/1 参数。对话中 document 为 model 时请返回完整的 model 或 OpenUI 的 ui。选中实例的下标从零开始，未选中时为 null。详见 [建模接口和示例](MODEL.md)。
+完整版的 DrawingCAD.run 接受 drawing.model/1 参数。对话中 document 为 model 时请返回完整的 model、单个 action 或 OpenUI 的 ui。选中实例的下标从零开始，未选中时为 null。详见 [建模接口和示例](MODEL.md)。
+
+## 受限工具和视觉模型
+
+- model 文档支持返回 {"action":{"type":"part","index":0}}、{"action":{"type":"edit","part":"Guide","feature":0,"values":{"radius":4.9}}} 或 {"action":{"type":"motion","motion":完整轨迹对象}}。edit 只允许修改已有数值与同长度数值数组。运动结构见 examples/vise.json。宿主可直接调用 DrawingCAD.action 和 DrawingCAD.scan。
+- 回复只能包含一个动作或卡片，并可附上 reply。建议检查输入的 assessment、checks、motionReport、openings 与 error。完整模型不能覆盖人的 spec。提出方案之后，由人在工作台采纳或放弃。
+- 使用视觉模式时，宿主收到 image 字段中的 JPEG data URL 和可选的 referenceWidth 毫米值。Python 桥接器将其拆成 text 和 image_url 两个内容块。服务必须支持多模态 Chat Completions。请先确认服务可接收相关数据。图像单独发送，不会放入后续的对话历史。
 
 ## 使用自己的模型
 

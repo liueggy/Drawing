@@ -1,3 +1,4 @@
+import { rules, scales } from './rules.mjs'
 import simplify from 'simplify-js'
 import { DxfWriter, Units, point3d } from '@tarikjabiri/dxf'
 import DxfParser from 'dxf-parser'
@@ -105,6 +106,8 @@ function writer() {
     VISIBLE: 7,
     HIDDEN: 8,
     DIM: 5,
+    CENTER: 4,
+    TABLE: 7,
   }))
     d.addLayer(name, c, name === 'HIDDEN' ? 'DASH' : 'Continuous')
   return d
@@ -194,7 +197,8 @@ function trace(data, dx, dy, k, emit) {
   }
   flush()
 }
-export function cadSheet(paths, bounds, title, count, src) {
+export function cadSheet(paths, bounds, title, count, src, settings, holes = []) {
+  const spec = rules(settings)
   const d = writer(),
     svg = [],
     seen = new Set()
@@ -206,7 +210,8 @@ export function cadSheet(paths, bounds, title, count, src) {
   const [min, max] = bounds,
     [w, h, z] = max.map((n, i) => n - min[i])
   const k0 = Math.min((r - l - 40) / (w + h), (t - b - 38) / (h + z))
-  const k = [10, 5, 2, 1, 0.5, 0.25, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001].find((n) => n <= k0)
+  const k = spec.scale || scales.find((n) => n <= k0)
+  check(k <= k0, '所选比例超出绘图区，请减小比例或更换图框。')
   check(k > 0, '图框过小')
   const scale = k >= 1 ? k + ' : 1' : '1 : ' + Math.round(1 / k)
   let left = l,
@@ -278,14 +283,16 @@ export function cadSheet(paths, bounds, title, count, src) {
         .replaceAll('{{SCALE}}', scale)
     emit('FRAME', row)
   }
-  const x = (l + r - k * (w + h) - 18) / 2 + 6,
+  const schedule =
+    holes.length > 0 && holes.length <= 12 && r - l >= k * (w + h) + 124 && t - b > 6 * (holes.length + 2) + 5
+  const x = (l + r - (schedule ? 84 : 0) - k * (w + h) - 18) / 2 + 6,
     y = (b + t - k * (h + z) - 18) / 2 - 4
   const origins = [
     [x - k * min[0], y + k * (z - min[1]) + 18],
     [x - k * min[0], y - k * min[2]],
     [x + k * (w - min[1]) + 18, y - k * min[2]],
   ]
-  for (const j of [0, 1])
+  for (const j of spec.hidden ? [0, 1] : [0])
     paths.slice(0, 3).forEach((view, i) => {
       check(view[0], '投影为空')
       if (view[j])
@@ -299,13 +306,44 @@ export function cadSheet(paths, bounds, title, count, src) {
           }
         })
     })
-  if (paths[3] && k * h > 20) {
+  if (spec.iso && paths[3] && k * h > 20) {
     const [data, [u, v, dx, dy]] = paths[3]
     const scale = Math.min((k * h) / dx, (k * h - 6) / dy)
     const cx = x + k * (w + h / 2) + 18,
       cy = y + k * (z + h / 2) + 21
     trace(data, cx - (u + dx / 2) * scale, cy + (v + dy / 2) * scale, scale, (row) => emit('ISO', row))
     emit('ISO', ['T', cx - 7, cy - (h * k) / 2 - 2, 2.5, 'ISO / NTS'])
+  }
+  for (const [i, hole] of holes.entries()) {
+    const cx = x + k * hole.x,
+      cy = y + k * (z + hole.y) + 18
+    const arm = Math.min(4, (k * hole.diameter) / 2 + 1.2)
+    emit('CENTER', ['L', cx - arm, cy, cx + arm, cy])
+    emit('CENTER', ['L', cx, cy - arm, cx, cy + arm])
+    if (holes.length <= 12 && k * hole.diameter >= 3)
+      emit('CENTER', ['T', cx + Math.max(arm, (k * hole.diameter) / 2) + 0.6, cy + 0.6, 2.1, 'H' + (i + 1)])
+  }
+  // Place the schedule only in unused paper space to the right of all views.
+  const tx = r - 74,
+    ty = t - 5
+  if (schedule) {
+    const rows = [
+      ['ID', 'X', 'Y', 'Z', 'DIA'],
+      ...holes.map(({ x, y, z, diameter }, i) => ['H' + (i + 1), x, y, z, diameter]),
+    ]
+    const column = [0, 10, 26, 42, 58, 74]
+    const lowest = ty - 6 * rows.length
+    for (const offset of column) emit('TABLE', ['L', tx + offset, ty, tx + offset, lowest])
+    for (const [i, row] of rows.entries()) {
+      const y = ty - 6 * i
+      emit('TABLE', ['L', tx, y, r, y])
+      row.forEach((v, j) => {
+        const str = typeof v === 'string' ? v : String(+v.toFixed(spec.digits))
+        emit('TABLE', ['T', tx + column[j] + 1.2, y - 4, Math.min(2.4, 19 / str.length), str])
+      })
+    }
+    emit('TABLE', ['L', tx, lowest, r, lowest])
+    emit('TABLE', ['T', tx, lowest - 5, 2.3, 'OPENINGS    /    XYZ FROM MIN    /    mm'])
   }
   const dim = (px, py, n, vertical = false) => {
     const point = (a, b) => (vertical ? [px - b, py + a] : [px + a, py + b])
@@ -315,7 +353,8 @@ export function cadSheet(paths, bounds, title, count, src) {
       emit('DIM', ['L', ...point(u - 1, 6), ...point(u + 1, 8)])
     }
     emit('DIM', ['L', ...point(-1, 7), ...point(length + 1, 7)])
-    const text = String(+n.toFixed(3))
+    const text = String(+n.toFixed(spec.digits))
+    check(Number(text) > 0, '尺寸显示为零，请提高标注精度。')
     emit('DIM', [
       'T',
       ...point(length / 2 - (vertical ? 1 : text.length * 0.8), vertical ? 8.5 + text.length * 1.65 : 8.5),
@@ -330,7 +369,7 @@ export function cadSheet(paths, bounds, title, count, src) {
   const xml =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' +
     vb +
-    '" font-family="Arial,sans-serif" fill="none" stroke="#1b2848" stroke-width=".35"><style>.HIDDEN{stroke:#8593ac;stroke-width:.17;stroke-dasharray:2 1}.DIM{stroke:#5265b0;stroke-width:.2}.FRAME{stroke-width:.28}.ISO{stroke:#627398;stroke-width:.21}</style>' +
+    '" font-family="Arial,sans-serif" fill="none" stroke="#1b2848" stroke-width=".35"><style>.HIDDEN{stroke:#8593ac;stroke-width:.17;stroke-dasharray:2 1}.TABLE{stroke-width:.17}.CENTER{stroke:#567ba7;stroke-width:.13}.DIM{stroke:#5265b0;stroke-width:.2}.FRAME{stroke-width:.28}.ISO{stroke:#627398;stroke-width:.21}</style>' +
     svg.join('') +
     '</svg>'
   return {

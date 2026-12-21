@@ -1,7 +1,11 @@
+import { openings } from './holes.mjs'
 import {
   setOC,
   draw,
   makeCylinder,
+  makeSphere,
+  drawCircle,
+  deserializeShape,
   drawRoundedRectangle,
   makeCompound,
   measureVolume,
@@ -9,6 +13,8 @@ import {
   ProjectionCamera,
 } from 'replicad'
 import { assemblySTEP } from './assembly-step.mjs'
+import { validateMotion } from './motion-plan.mjs'
+import { rules, assess } from './rules.mjs'
 const ok = (v, msg = '特征参数无效') => {
   if (!v) throw Error(msg)
 }
@@ -75,6 +81,38 @@ function primitive(f) {
     ok(pos(f.radius) && pos(f.height))
     return makeCylinder(f.radius, f.height)
   }
+  if (f.shape === 'sphere') {
+    fields(f, keys + 'radius')
+    ok(pos(f.radius))
+    return makeSphere(f.radius)
+  }
+  if (f.shape === 'slot') {
+    fields(f, keys + 'length width height')
+    ok(pos(f.length) && pos(f.width) && pos(f.height) && f.length > f.width, '槽长必须大于槽宽')
+    return drawRoundedRectangle(f.length, f.width, f.width / 2)
+      .sketchOnPlane('XY')
+      .extrude(f.height)
+  }
+  if (f.shape === 'loft') {
+    fields(f, keys + 'sections ruled')
+    ok(
+      Array.isArray(f.sections) &&
+        f.sections.length >= 2 &&
+        f.sections.length <= 8 &&
+        typeof (f.ruled ?? true) === 'boolean',
+      '放样需要 2–8 个截面',
+    )
+    const sketches = f.sections.map((s, i) => {
+      fields(s, 'center radius size')
+      ok(list(s.center, 3) && (!i || s.center[2] > f.sections[i - 1].center[2]), '放样截面须按 Z 递增')
+      ok(
+        (pos(s.radius) && s.size === undefined) || (list(s.size, 2, pos) && s.radius === undefined),
+        '放样截面需要半径或矩形尺寸',
+      )
+      return (s.size ? drawRoundedRectangle(...s.size) : drawCircle(s.radius)).sketchOnPlane('XY', s.center)
+    })
+    return sketches[0].loftWith(sketches.slice(1), { ruled: f.ruled ?? true })
+  }
   const rev = f.shape === 'revolve'
   fields(f, keys + (rev ? 'points' : 'points height'))
   ok(rev || (f.shape === 'extrude' && pos(f.height)), '未知轮廓或拉伸高度无效')
@@ -91,25 +129,26 @@ function primitive(f) {
 }
 // Cull disjoint AABBs before exact B-rep intersections. Bound expensive checks
 // independently of the instance limit and never report an incomplete pass as clean.
-function interference(shapes, report) {
+function interference(shapes, report, moving = null, budget = { left: 64 }) {
   const boxes = shapes.map((shape) => shape.boundingBox.bounds)
   const collisions = []
-  let checks = 0,
-    unchecked = 0
+  let unchecked = 0
   for (let i = 0; i < shapes.length; i++) {
     for (let j = 0; j < i; j++) {
+      if (moving && !moving.has(i) && !moving.has(j)) continue
       const [a, b] = boxes[i],
         [c, d] = boxes[j]
       if (a.some((v, k) => Math.min(b[k], d[k]) - Math.max(v, c[k]) <= 1e-6)) continue
-      if (checks >= 64) {
+      if (budget.left <= 0) {
         unchecked++
         continue
       }
-      checks++
+      budget.left--
       report('interference', '#' + (j + 1) + ' / #' + (i + 1))
       try {
         const common = shapes[i].intersect(shapes[j])
         const volume = measureVolume(common)
+        common.delete()
         if (!Number.isFinite(volume)) throw Error()
         if (volume > 1e-6) collisions.push({ pair: [j, i], volume })
       } catch {
@@ -119,9 +158,39 @@ function interference(shapes, report) {
   }
   return { collisions, unchecked }
 }
-export function buildModel(oc, model, report = () => {}) {
+export function sampleMotion(shapes, motion, report = () => {}) {
+  validateMotion(motion, shapes.length)
+  const tracks = new Map(motion.tracks.map((t) => [t.index, t]))
+  const budget = { left: 240 },
+    frames = []
+  let first = null,
+    worst = null,
+    unchecked = 0
+  for (let sample = 0; sample < motion.samples; sample++) {
+    const fraction = sample / (motion.samples - 1)
+    report('motion', sample + 1 + ' / ' + motion.samples)
+    const placed = shapes.map((shape, i) => {
+      const tr = tracks.get(i)
+      if (!tr) return shape
+      let next = shape.clone()
+      if (tr.angle) next = next.rotate(tr.angle * fraction, tr.pivot, tr.axis)
+      return next.translate(tr.travel.map((v) => v * fraction))
+    })
+    const check = interference(placed, () => {}, tracks, budget)
+    for (const i of tracks.keys()) placed[i].delete()
+    frames.push({ sample, fraction, ...check })
+    unchecked += check.unchecked
+    for (const hit of check.collisions) {
+      const event = { sample, fraction, ...hit }
+      first ??= event
+      if (!worst || hit.volume > worst.volume) worst = event
+    }
+  }
+  return { first, worst, unchecked, frames }
+}
+export function buildModel(oc, model, report = () => {}, options = {}) {
   setOC(oc)
-  fields(model, 'format title parts instances')
+  fields(model, 'format title parts instances motion spec')
   const { parts, instances, title } = model
   ok(
     model.format === 'drawing.model/1' &&
@@ -134,13 +203,17 @@ export function buildModel(oc, model, report = () => {}) {
       instances.length <= 48,
     '需要 drawing.model/1、标题、1–16 个零件及 1–48 个实例',
   )
+  rules(model.spec)
+  if (model.motion !== undefined) validateMotion(model.motion, instances.length)
   for (const item of instances) {
     fields(item, 'part at angle axis explode')
     pose(item)
     ok(typeof item.part === 'string' && list(item.explode ?? [0, 0, 0], 3), '实例引用或分解偏移无效')
   }
   const library = new Map()
-  let budget = 160
+  let budget = 160,
+    space = 2000000
+  const cache = []
   for (const p of parts) {
     fields(p, 'id name color features')
     ok(
@@ -154,36 +227,47 @@ export function buildModel(oc, model, report = () => {}) {
         p.features.length <= 48,
       '请检查零件编号、名称、颜色和特征列表',
     )
+    const key = JSON.stringify(p.features)
+    const hit = options.cache?.find((c) => c.key === key && c.id === p.id)
     let shape,
       volume = 0
-    for (const [i, f] of p.features.entries()) {
-      try {
-        report(f.shape || f.op, p.name + ' · ' + (i + 1) + ' / ' + p.features.length)
-        if (['fillet', 'chamfer'].includes(f.op)) {
-          fields(f, 'op z size')
-          ok(shape && coord(f.z) && pos(f.size))
-          shape = shape[f.op](f.size, (e) => e.inPlane('XY', f.z))
-          const v = measureVolume(shape)
-          ok(v > 0 && v < volume - 1e-8, '未找到可加工的边')
-          volume = v
-          budget--
-        } else {
-          ok(['add', 'cut', 'intersect'].includes(f.op) && (shape || f.op === 'add'), '首特征需为 add')
-          const copies = pattern(f.pattern)
-          budget -= copies.length
-          ok(budget >= 0, '总操作超过 160 次')
-          const tool = place(primitive(f), f)
-          for (const offset of copies) {
-            const next = tool.clone().translate(offset)
-            shape = shape ? shape[f.op === 'add' ? 'fuse' : f.op](next) : next
+    const before = budget
+    if (hit) {
+      budget -= hit.cost
+      ok(budget >= 0, '总操作超过 160 次')
+      shape = deserializeShape(hit.brep)
+      volume = measureVolume(shape)
+      report('reuse', p.name)
+    } else {
+      for (const [i, f] of p.features.entries()) {
+        try {
+          report(f.shape || f.op, p.name + ' · ' + (i + 1) + ' / ' + p.features.length)
+          if (['fillet', 'chamfer'].includes(f.op)) {
+            fields(f, 'op z size')
+            ok(shape && coord(f.z) && pos(f.size))
+            shape = shape[f.op](f.size, (e) => e.inPlane('XY', f.z))
             const v = measureVolume(shape)
-            ok(v > 0 && Math.abs(v - volume) > 1e-8, '布尔运算未改变体积或移除了全部材料')
+            ok(v > 0 && v < volume - 1e-8, '未找到可加工的边')
             volume = v
+            budget--
+          } else {
+            ok(['add', 'cut', 'intersect'].includes(f.op) && (shape || f.op === 'add'), '首特征需为 add')
+            const copies = pattern(f.pattern)
+            budget -= copies.length
+            ok(budget >= 0, '总操作超过 160 次')
+            const tool = place(primitive(f), f)
+            for (const offset of copies) {
+              const next = tool.clone().translate(offset)
+              shape = shape ? shape[f.op === 'add' ? 'fuse' : f.op](next) : next
+              const v = measureVolume(shape)
+              ok(v > 0 && Math.abs(v - volume) > 1e-8, '布尔运算未改变体积或移除了全部材料')
+              volume = v
+            }
           }
+          ok(budget >= 0, '总操作超过 160 次')
+        } catch (e) {
+          throw Error(p.name + ' · 特征 ' + (i + 1) + ' ' + (e.message || '建模失败'))
         }
-        ok(budget >= 0, '总操作超过 160 次')
-      } catch (e) {
-        throw Error(p.name + ' · 特征 ' + (i + 1) + ' ' + (e.message || '建模失败'))
       }
     }
     report('validate', p.name)
@@ -193,7 +277,15 @@ export function buildModel(oc, model, report = () => {}) {
     } finally {
       check.delete()
     }
-    const mesh = shape.blobSTL({ binary: true, tolerance: 0.03, angularTolerance: 0.16 })
+    if (options.cache && space > 0) {
+      const brep = hit?.brep ?? shape.serialize()
+      if (brep.length <= space) {
+        cache.push({ id: p.id, key, brep, cost: before - budget, mesh: hit?.mesh })
+        space -= brep.length
+      }
+    }
+    const mesh = hit?.mesh ?? shape.blobSTL({ binary: true, tolerance: 0.03, angularTolerance: 0.16 })
+    if (cache.at(-1)?.id === p.id) cache.at(-1).mesh = mesh
     library.set(p.id, { shape, volume, mesh, color: p.color })
     report('mesh', p.name, { id: p.id, mesh, color: p.color })
   }
@@ -203,7 +295,9 @@ export function buildModel(oc, model, report = () => {}) {
     return place(library.get(item.part).shape.clone(), item)
   })
   ok(new Set(instances.map((i) => i.part)).size === library.size, '存在未放置的零件')
+  if (options.motionOnly) return { sweep: sampleMotion(shapes, model.motion, report) }
   const checks = interference(shapes, report)
+  const sweep = options.sweep && model.motion ? sampleMotion(shapes, model.motion, report) : undefined
   const solid = shapes.length === 1 ? shapes[0] : makeCompound(shapes)
   const bounds = solid.boundingBox.bounds
   const size = bounds[1].map((n, i) => +(n - bounds[0][i]).toFixed(4))
@@ -222,7 +316,20 @@ export function buildModel(oc, model, report = () => {}) {
   const step = instances.length > 1 ? assemblySTEP(oc, library, instances) : solid.blobSTEP()
   const stl = solid.blobSTL({ binary: true, tolerance: 0.03, angularTolerance: 0.16 })
   ok(step.size > 100 && stl.size > 84, '导出失败')
-  return { solid, bounds, size, bom, step, stl, checks }
+  const holes = instances.length === 1 ? openings(solid, bounds) : []
+  return {
+    solid,
+    bounds,
+    size,
+    bom,
+    step,
+    stl,
+    checks,
+    cache,
+    sweep,
+    holes,
+    assessment: assess(size, model.spec),
+  }
 }
 export function projections(solid, report = () => {}) {
   const views = ['XY', 'XZ', 'YZ'].map((plane) => {

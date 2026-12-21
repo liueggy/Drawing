@@ -58,6 +58,7 @@ import {
   GitPullRequest,
   CircleQuestionMark,
   ArrowUp,
+  ImagePlus,
 } from 'lucide'
 import { createSketch } from './sketch.js'
 import { scene } from './scene.js'
@@ -122,6 +123,7 @@ function icons() {
       GitPullRequest,
       CircleQuestionMark,
       ArrowUp,
+      ImagePlus,
     },
   })
   document.querySelectorAll('svg[data-lucide]').forEach((i) => i.removeAttribute('data-lucide'))

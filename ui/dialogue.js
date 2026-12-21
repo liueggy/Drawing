@@ -79,6 +79,8 @@ export function channel({ kind, panel, source, stop, refresh, send }) {
     if (!provider) return
     const response = result.ui ??
       result.patch ?? {
+        action: result.action?.type,
+        model: result.model?.title,
         extrude: result.extrude,
         title: result.plan?.title,
         expectedSize: result.expectedSize,

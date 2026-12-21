@@ -1,6 +1,10 @@
-# Drawing 图灵 · 0.9.0
+# Drawing 图灵 · 0.10.0
 
 面向桌面端的人机协作设计工作台。左侧与 Agent 对话、看差异、做决定，右侧查看模型与图纸。建议窗口至少为 1024 × 720。应用保留桌面并排布局，推荐 1440 × 900。
+
+## 0.10 快速体验
+
+打开完整版 Drawing.html，点击「零件与装配」。可在「平口钳」中播放同步运动与检查干涉，用「变径接头」查看偏心放样，也可点击输入框旁的图片按钮生成参考模型。先在「规范」设定验收标准，再用「微调」或对话修正，最后采纳并导出整套。详见 [图片输入、运动与审核说明](MODEL.md)。
 
 ## 从零件到装配
 
@@ -132,7 +136,7 @@ Rust 命令行和离线工作台共用 src/lib.rs，前端使用 JavaScript、Op
 rustup target add wasm32-unknown-unknown
 npm ci --ignore-scripts
 npm run build
-node --test tests/solid.mjs tests/model.mjs
+node --test tests/solid.mjs tests/model.mjs tests/station.mjs
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
@@ -147,6 +151,7 @@ python -m playwright install chromium
 python scripts/review_test.py
 python scripts/build_review_test.py
 python scripts/model_test.py
+python scripts/station_test.py
 python scripts/desktop_test.py
 python scripts/smoke.py
 python scripts/sketch_test.py

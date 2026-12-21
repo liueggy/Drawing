@@ -18,7 +18,14 @@ class Handler(BaseHTTPRequestHandler):
         assert self.headers.get("Authorization") == "Bearer test-only"
         payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         assert payload['model'] == 'test'
-        req = json.loads(payload['messages'][-1]['content'])
+        content = payload['messages'][-1]['content']
+        if isinstance(content, list):
+            assert content[0]['type'] == 'text' and content[1]['type'] == 'image_url'
+            assert content[1]['image_url']['url'].startswith('data:image/jpeg;base64,/9j/')
+            req = json.loads(content[0]['text'])
+            assert req['referenceWidth'] == 6 and 'image' not in req
+        else:
+            req = json.loads(content)
         if req['document'] == 'sketch':
             if req['text'] == '修正厚度':
                 assert req['review']['state'] == 'mismatch' and req['entities'][5]['a'] == 48
@@ -49,6 +56,8 @@ class Handler(BaseHTTPRequestHandler):
                                 'counterbore': {'diameter': 8, 'depth': 1, 'index': 1}},
                     'expectedSize': [120, 70, 4],
                 }
+        elif req['document'] == 'model' and isinstance(content, list):
+            data = {'action': {'type': 'edit', 'part': 'Pin', 'feature': 0, 'values': {'height': 30}}}
         elif req['document'] == 'model':
             assert req['tools']['format'] == 'drawing.model/1'
             assert req['selection'] is None
@@ -100,6 +109,25 @@ async def check(server):
         }''')
         assert result['size'] == [6, 6, 24], result
         assert await page.evaluate("DrawingCAD.file('dxf').size > 500")
+        await page.evaluate('''async () => {
+          const c=document.createElement("canvas")
+          c.width=80
+          c.height=120
+          c.getContext("2d").fillRect(25,10,30,100)
+          const blob=await new Promise(resolve=>c.toBlob(resolve))
+          const t=new DataTransfer()
+          t.items.add(new File([blob],"ref.png",{type:"image/png"}))
+          const el=document.querySelector("#photoFile")
+          el.files=t.files
+          el.dispatchEvent(new Event("change"))
+        }''')
+        await expect(page.locator('#photoBox')).to_be_visible()
+        await expect(page.locator('#photoMode')).to_have_value('vision')
+        await page.locator('#photoWidth').fill('6')
+        await page.locator('#modelPrompt').fill('按图调整')
+        await page.locator('#sendModel').click()
+        await page.wait_for_function('DrawingCAD.inspect().size?.[2]===30', timeout=55000)
+        await expect(page.locator('#photoBox')).to_be_hidden()
         await browser.close()
 
 

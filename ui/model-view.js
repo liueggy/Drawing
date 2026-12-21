@@ -31,7 +31,8 @@ export function modelView(host, instances, onPick) {
   let disposed = false,
     level = 0,
     frame,
-    selected = null
+    selected = null,
+    pose = null
   const draw = () => renderer.render(scene, camera)
   function fit() {
     const { clientWidth: w, clientHeight: h } = host
@@ -41,6 +42,39 @@ export function modelView(host, instances, onPick) {
     camera.bottom = -(camera.top = h / (2 * span))
     camera.updateProjectionMatrix()
     renderer.setSize(w, h)
+    draw()
+  }
+  function position(mesh, item) {
+    mesh.position.set(...(item.at || [0, 0, 0]))
+    mesh.rotation.set(0, 0, 0)
+    if (item.angle) mesh.rotation[(item.axis || 'Z').toLowerCase()] = (item.angle * Math.PI) / 180
+  }
+  function move(tracks, t, hit = []) {
+    cancelAnimationFrame(frame)
+    if (level) {
+      level = 0
+      layout()
+    }
+    pose = tracks ? { tracks, t, hit } : null
+    for (const mesh of objects) {
+      const i = mesh.userData.index
+      position(mesh, instances[i])
+      const tr = tracks?.find((x) => x.index === i)
+      if (tr) {
+        const pivot = new T.Vector3(...tr.pivot)
+        const rot = new T.Quaternion().setFromAxisAngle(
+          new T.Vector3(...['X', 'Y', 'Z'].map((axis) => +(axis === tr.axis))),
+          (t * tr.angle * Math.PI) / 180,
+        )
+        mesh.position
+          .sub(pivot)
+          .applyQuaternion(rot)
+          .add(pivot)
+          .addScaledVector(new T.Vector3(...tr.travel), t)
+        mesh.quaternion.premultiply(rot)
+      }
+      mesh.material.emissive.setHex(hit.includes(i) ? 0xb91d1a : 0)
+    }
     draw()
   }
   function layout() {
@@ -101,6 +135,7 @@ export function modelView(host, instances, onPick) {
   return {
     reset,
     highlight,
+    move,
     async add({ id, mesh, color }) {
       if (disposed || resources.has(id)) return
       const bytes = await mesh.arrayBuffer()
@@ -120,6 +155,7 @@ export function modelView(host, instances, onPick) {
       })
       layout()
       if (selected !== null) highlight(selected)
+      if (pose) move(pose.tracks, pose.t, pose.hit)
     },
     explode(value) {
       cancelAnimationFrame(frame)

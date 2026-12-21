@@ -351,3 +351,202 @@ body.modeling
     flex-shrink: 0;
   }
 }
+#cadSettings {
+  width: 460px;
+  max-height: 85vh;
+  overflow: auto;
+}
+#settingsFields {
+  display: grid;
+  gap: 14px;
+  padding: 18px 22px;
+  max-height: 59vh;
+  overflow: auto;
+}
+#settingsFields > div:not(.paramRow),
+#settingsFields > div > div:not(.paramRow) {
+  display: grid;
+  gap: 12px;
+}
+.paramRow,
+.photoDims {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.paramRow label,
+.photoDims label {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  font-size: 12px;
+  color: var(--mute);
+  gap: 6px;
+}
+#settingsFields :is(input, select),
+#photoBox :is(input, select) {
+  width: 100%;
+  height: 34px;
+  min-width: 0;
+  padding: 4px 8px;
+  color: var(--fg);
+  background: white;
+  border: 1px solid #d5d9e5;
+  border-radius: 7px;
+  outline-color: var(--a);
+  font: inherit;
+  font-size: 13px;
+}
+#settingsFields small,
+#photoBox small {
+  font-size: 12px;
+  color: var(--mute);
+}
+#paramForm > .group {
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding: 14px 20px;
+  gap: 12px;
+}
+#settingsError {
+  font-size: 13px;
+  padding: 0 20px;
+  color: #b03546;
+}
+#settingsError:not(:empty) {
+  padding-bottom: 10px;
+}
+#cadAudit,
+#cadDiff {
+  margin: 10px 0;
+  font-size: 12px;
+  line-height: 1.7;
+  background: #f3f4fb;
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: #4b5373;
+}
+#cadAudit .outside {
+  color: #bb3d2f;
+  font-weight: 600;
+}
+#cadDiff {
+  padding: 0;
+  background: none;
+  color: var(--mute);
+}
+#photoAdd {
+  height: 30px;
+  width: 30px;
+  padding: 0;
+  margin-right: 4px;
+  color: #555f80;
+}
+#photoBox {
+  display: grid;
+  gap: 9px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+#refThumb {
+  width: 46px;
+  height: 40px;
+  border-radius: 5px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+}
+#photoBox .group {
+  gap: 7px;
+}
+#photoRemove {
+  padding: 0;
+  width: 26px;
+  flex: none;
+}
+#photoBox input {
+  height: 30px;
+}
+#cadSuggestions {
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#cadSuggestions button {
+  padding-inline: 8px;
+  flex-shrink: 0;
+}
+#motionTimeline {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(630px, 94%);
+  padding: 10px 14px;
+  background: #fffffffa;
+  box-shadow: 0 5px 22px #17245115;
+  border: 1px solid #dce0ef;
+  border-radius: 14px;
+  font-size: 12px;
+}
+#motionTimeline button {
+  height: 30px;
+  padding: 0 8px;
+  flex-shrink: 0;
+  font-size: 12px;
+}
+#playMotion span {
+  display: flex;
+}
+#playMotion {
+  color: var(--a);
+  background: var(--tint);
+}
+#playHead {
+  flex: 1;
+  min-width: 55px;
+  accent-color: var(--a);
+  margin: 0 10px;
+  height: 20px;
+  cursor: pointer;
+}
+#playTime {
+  width: 42px;
+  font-variant-numeric: tabular-nums;
+}
+#motionStatus {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+  color: var(--mute);
+  margin-top: 4px;
+}
+#motionStatus button {
+  height: 23px;
+  background: #fff0ed;
+  color: #b33e28;
+}
+#cadStage:has(#motionTimeline:not([hidden])) #cadScene {
+  bottom: 82px;
+}
+#modelArea .tabs {
+  flex-shrink: 0;
+}
+#modelArea .tabs button {
+  flex-shrink: 0;
+}
+@media (max-width: 1190px) {
+  #modelArea .tabs button {
+    padding-inline: 6px;
+  }
+  #modelArea .tabs button svg {
+    display: none;
+  }
+  #modelArea .tabs {
+    gap: 3px;
+    padding: 0 10px;
+  }
+  #cadSuggestions button {
+    padding-inline: 6px;
+  }
+}
