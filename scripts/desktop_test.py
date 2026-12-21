@@ -24,8 +24,12 @@ class Handler(BaseHTTPRequestHandler):
                 assert req['review']['state'] == 'mismatch' and req['entities'][5]['a'] == 48
                 assert req['review']['expectedSize'] == [120, 70, 4]
                 assert abs(req['measured']['size'][2] - 3) < 0.01
-                data = {'extrude': {'thickness': 4, 'radius': 3}}
+                assert req['measured']['counterbore']['count'] == 1
+                assert req['measured']['counterbore']['floor'] == 2
+                data = {'extrude': {**req['review']['extrude'], 'thickness': 4}}
             elif req['text'] == '校验结果':
+                assert req['measured']['counterbore']['floor'] == 3
+                assert req['measured']['chamfer'] == 0.5
                 assert req['measured']['size'][2] > 3.99 and req['measured']['volume'] > 0
                 data = {'ui': 'root = Facts("实测", ["已核对厚度"])'}
             else:
@@ -41,7 +45,8 @@ class Handler(BaseHTTPRequestHandler):
                 }
                 data = {
                     'plan': {'format': 'drawing.plan/1', 'title': '安装面板', 'steps': [step]},
-                    'extrude': {'thickness': 3, 'radius': 3},
+                    'extrude': {'thickness': 3, 'radius': 3, 'chamfer': 0.5,
+                                'counterbore': {'diameter': 8, 'depth': 1, 'index': 1}},
                     'expectedSize': [120, 70, 4],
                 }
         elif req['answerTo']:

@@ -72,3 +72,68 @@ test('OCCT sheet uses actual top edges, orthogonal views and physical units', as
   const disk = await run([{ ...hole, layer: 0, x: 45, y: -21 }]).svg.text()
   assert.match(disk, /10 × 10 × 3 mm/)
 })
+
+const drill = (entities, options, thickness = 6, radius = 0) =>
+  generate(oc, inputs({ format: 'drawing.sketch/1', entities }, thickness, radius, options))
+test('top chamfer and counterbore remove the specified volume, including a true section', async () => {
+  const plate = panelPlan('100×60安装板，孔径4，边距8')
+    .plan.steps.slice(1)
+    .map((s) => s.command.entity)
+  const counterbore = { diameter: 8, depth: 2 }
+  const { metrics, svg, step } = drill(plate, { chamfer: 1, counterbore })
+  // Integrate (100-2t)(60-2t) from t=0 to 1 over the top bevel.
+  const stock = 36000 - 160 + 4 / 3
+  near(metrics.volume, stock - 4 * Math.PI * (4 * 6 + 12 * 2))
+  assert.deepEqual(metrics.counterbore, { ...counterbore, count: 4, floor: 4, through: 4 })
+  assert.match(await step.text(), /MANIFOLD_SOLID_BREP/)
+  const sheet = await svg.text()
+  assert.match(sheet, /section-AA/)
+  assert.match(sheet, /4 × Ø4.*孔距 84 × 44/)
+  assert.match(sheet, /沉孔 Ø8 深 2.*余厚 4/)
+  assert.match(sheet, /顶面外缘.*1 × 45°/)
+  assert.doesNotMatch(sheet, /NaN|Infinity/)
+  const single = drill(plate, { counterbore: { ...counterbore, index: 1 } })
+  near(single.metrics.volume, 36000 - Math.PI * (4 * 4 * 6 + 12 * 2))
+  assert.equal(single.metrics.counterbore.count, 1)
+  assert.doesNotMatch(await single.svg.text(), /4 × Ø8/)
+})
+test('invalid features fail before booleans', () => {
+  const port = { ...hole, a: 2 }
+  const check = (options, others = []) =>
+    inputs({ format: 'drawing.sketch/1', entities: [base, port, ...others] }, 6, 4, options)
+  for (const chamfer of [-1, NaN, Infinity, 4, 7]) assert.throws(() => check({ chamfer }), /倒角/)
+  const valid = { diameter: 8, depth: 2 }
+  for (const extra of [
+    { depth: 0 },
+    { depth: 6 },
+    { diameter: 4 },
+    { index: 0 },
+    { index: 2 },
+    { depth: '2' },
+    { unexpected: 1 },
+  ]) {
+    assert.throws(() => check({ counterbore: { ...valid, ...extra } }), /沉孔/)
+  }
+  assert.throws(() => check({ counterbore: valid }, [{ ...port, x: 8 }]), /相交/)
+  assert.throws(() => check({ counterbore: valid }, [{ ...base, layer: 1, x: 3 }]), /相交/)
+  assert.throws(
+    () =>
+      check({ counterbore: valid }, [
+        { ...port, x: 45.5 },
+        { ...port, x: -46 },
+      ]),
+    /板边/,
+  )
+  assert.throws(() => check({ counterbore: valid, chamfer: 1 }, [{ ...port, x: 45.5 }]), /倒角/)
+  assert.throws(() => check({ counterbore: valid }, [{ ...port, a: 3, x: 18 }]), /不同/)
+})
+test('off-centre round plate and selected hole retain world coordinates', async () => {
+  const counterbore = { index: 2, diameter: 12, depth: 2 }
+  const disk = { ...hole, layer: 0, a: 24, x: 130, y: -61 }
+  const result = drill([disk, { ...base, layer: 2 }, { ...hole, x: 133, y: -61 }], {
+    counterbore,
+    chamfer: 1,
+  })
+  near(result.metrics.volume, Math.PI * (24 ** 2 * 6 - 24 + 1 / 3 - 25 * 6 - 11 * 2))
+  assert.match(await result.svg.text(), /section-AA/)
+})

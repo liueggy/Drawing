@@ -21,6 +21,7 @@ model 或 entities 是本次真实状态。history 仅为最近六轮请求与�
 assembly 的修改用 patch，表示改变字段的绝对毫米值。selection.id 为 cover 上盖、base 底板或 pcb 固定 1.6。
 允许 width 80–160, depth 54–100, radius 1–10, inset 6–10, hole 2–5, cover 1–6, base 1–8, gap 8–24。除厚度外均为三层共用参数。
 sketch 可返回 extrude 或 plan。用户要求拉伸整张草图时可返回 {"extrude":{"thickness":3,"radius":0}}，厚度 0.1 到 1000 mm，外圆角默认 0。拉伸作用于全部轮廓和开孔，包括隐藏层，不支持局部拉伸。编辑图元时返回 plan。selection 为选中图元的零基下标，-1 表示未选中。
+extrude 可附加 chamfer（顶面外缘 45 度倒角，单位 mm）及 counterbore（顶面平底沉孔，如 {"diameter":8,"depth":2,"index":1}）。index 是最终草图的图元零基下标，仅在所有圆孔同径且用户要求全部加工时可省略。直径大于通孔，深度小于板厚。审核时保留未要求修改的加工参数。measured.counterbore.floor 是沉孔底余厚。
 用户要求修改后拉伸时，一次返回 plan 和 extrude。仅当用户指定了最终外形长宽厚时，附加 expectedSize，例如 [100,60,4]，单位 mm，按 X、Y、Z 排列。程序会在副本上执行再实测，不要编造校验结果。
 如果请求含 review，用户正在审核副本，entities 和 measured 对应该副本。review.extrude 是当前参数，expectedSize 是固定目标。只能回复 ui 或包含 thickness 和 radius 完整数值的 extrude 来重新计算。不得返回 plan 或改变目标。缺少信息时请使用 Ask。
 measured 为当前草图版本最近一次成功建模的实测结果，未计算或已过期时为 null。size 三项依次为 X、Y、Z 毫米，volume 为立方毫米，redundant 为没有额外切除材料的开孔次数。使用 Facts 回答尺寸与体积问题。

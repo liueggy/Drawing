@@ -1,3 +1,5 @@
+import { finishing } from './finishing.mjs'
+import { finishControls } from './finish-controls.js'
 import { viewSheet } from './sheet-view.js'
 import { viewSolid } from './solid-view.js'
 import { format } from './geometry.js'
@@ -15,7 +17,7 @@ export function taskOptions(task) {
     !task.plan ||
     !task.extrude ||
     Object.keys(task).some((key) => !['format', 'plan', 'extrude', 'expectedSize'].includes(key)) ||
-    Object.keys(task.extrude).some((key) => !['thickness', 'radius'].includes(key))
+    Object.keys(task.extrude).some((key) => !['thickness', 'radius', 'counterbore', 'chamfer'].includes(key))
   )
     throw Error('需要草图计划与拉伸参数。')
   const { thickness, radius = 0 } = task.extrude
@@ -31,7 +33,7 @@ export function taskOptions(task) {
   const target = task.expectedSize
   if (target !== undefined && (!Array.isArray(target) || target.length !== 3 || !target.every(validSize)))
     throw Error('目标尺寸应为三个正数，依次为 X、Y、Z，单位为 mm。')
-  return { thickness, radius }
+  return { thickness, radius, ...finishing(task.extrude) }
 }
 
 // A checked result belongs to one immutable plan, never to the live sketch.
@@ -59,8 +61,13 @@ export function createBuildReview(solid, changed) {
     delete panel.dataset.view
     document.body.classList.remove('review3d')
   }
+  const controls = finishControls($('buildFinish'), dirty)
   function settings() {
-    return { thickness: $('buildDepth').valueAsNumber, radius: $('buildRadius').valueAsNumber }
+    return {
+      thickness: $('buildDepth').valueAsNumber,
+      radius: $('buildRadius').valueAsNumber,
+      ...controls.read(),
+    }
   }
   function detail(label, value) {
     const row = document.createElement('div'),
@@ -125,6 +132,7 @@ export function createBuildReview(solid, changed) {
     $('buildViews').hidden = !displayable
     $('reviewSheet').hidden = !output?.svg
     $('reviewMesh').hidden = !renderMesh
+    controls.disable(calculating || !atEnd)
     $('buildDepth').disabled = $('buildRadius').disabled = calculating || !atEnd
     $('abortBuild').hidden = !calculating
     $('rebuild').hidden = calculating
@@ -140,7 +148,9 @@ export function createBuildReview(solid, changed) {
       const sizeLabel = sizeText(size)
       detail('实测外形', sizeLabel)
       detail('实体体积', number(volume) + ' mm³')
-      detail('开孔操作', operations + ' 次')
+      const bore = output.metrics.counterbore
+      if (bore) detail('沉孔 ' + bore.count + ' 处', '余厚 ' + number(bore.floor) + ' mm')
+      else detail('开孔操作', operations + ' 次')
       $('meshSize').textContent = sizeLabel
     }
     if (displayable) showView(view)
@@ -148,7 +158,6 @@ export function createBuildReview(solid, changed) {
   }
   function calculate() {
     if (!task || !finalDoc || cancel) return
-    const options = settings()
     const current = task
     release()
     output = null
@@ -156,7 +165,7 @@ export function createBuildReview(solid, changed) {
     state = 'checking'
     warning = '正在校验最终草图，包含隐藏的轮廓与开孔。'
     try {
-      task.extrude = taskOptions({ ...task, extrude: options })
+      task.extrude = taskOptions({ ...task, extrude: settings() })
       cancel = solid.stage({ format, entities: finalDoc }, task.extrude, (result) => {
         if (task !== current) return
         cancel = null
@@ -181,7 +190,7 @@ export function createBuildReview(solid, changed) {
         changed()
       })
     } catch (e) {
-      state = 'failed'
+      state = 'dirty'
       warning = e.message
     }
   }
@@ -202,16 +211,16 @@ export function createBuildReview(solid, changed) {
     calculate()
     changed()
   }
-  for (const id of ['buildDepth', 'buildRadius'])
-    $(id).oninput = () => {
-      if (!task || cancel) return
-      token++
-      state = 'dirty'
-      output = null
-      warning = '请重新计算，核对新尺寸后再采纳。'
-      release()
-      changed()
-    }
+  $('buildDepth').oninput = $('buildRadius').oninput = dirty
+  function dirty() {
+    if (!task || cancel) return
+    token++
+    state = 'dirty'
+    output = null
+    warning = '请重新计算，核对新尺寸后再采纳。'
+    release()
+    changed()
+  }
   $('abortBuild').onclick = () => cancel?.()
   $('reviewSketch').onclick = () => showView('Sketch')
   $('reviewMesh').onclick = () => showView('Mesh')
@@ -228,10 +237,11 @@ export function createBuildReview(solid, changed) {
       task.extrude = taskOptions(input)
       state = 'waiting'
       warning = '完成草图后自动拉伸并校验。'
-      $('buildRequest').textContent = request || task.plan.title
+      $('buildRequest').textContent = $('buildRequest').title = request || task.plan.title
       $('meshName').textContent = task.plan.title
       $('buildDepth').value = task.extrude.thickness
       $('buildRadius').value = task.extrude.radius
+      controls.set(task.extrude)
       card.hidden = $('buildRequest').hidden = false
     },
     sync(visible, atEnd, doc) {
@@ -258,10 +268,11 @@ export function createBuildReview(solid, changed) {
     },
     revise(options) {
       const next = taskOptions({ ...task, extrude: options })
-      if (next.thickness === task.extrude.thickness && next.radius === task.extrude.radius && output)
+      if (JSON.stringify(next) === JSON.stringify(task.extrude) && output)
         throw Error('当前预览已采用这组参数。')
       $('buildDepth').value = next.thickness
       $('buildRadius').value = next.radius
+      controls.set(next)
       calculate()
       changed()
     },

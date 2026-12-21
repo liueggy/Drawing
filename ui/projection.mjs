@@ -1,6 +1,6 @@
 // Replicad/OCCT performs hidden-line removal on the final B-rep, including cuts.
 // The three principal views use a common scale of one SVG unit per millimetre.
-import { drawProjection, ProjectionCamera } from 'replicad'
+import { drawProjection, ProjectionCamera, drawRoundedRectangle, drawFaceOutline } from 'replicad'
 
 const number = (value) => +value.toFixed(5)
 function paths(drawing) {
@@ -9,7 +9,46 @@ function paths(drawing) {
   return d
 }
 
-export function projectSheet(part, [min, max], rectangular) {
+// Intersect with an XZ plane through the first counterbore axis. Replicad
+// returns each section contour in the cutting face's own UV coordinates.
+function sectionPaths(part, [min, max], axis) {
+  const x = (min[0] + max[0]) / 2,
+    z = (min[2] + max[2]) / 2
+  const plane = drawRoundedRectangle(max[0] - min[0] + 2, max[2] - min[2] + 2)
+    .sketchOnPlane('XZ', [x, axis, z])
+    .face()
+  const section = part.intersect(plane)
+  const faces = section.faces
+  if (!faces.length) throw Error('剖面为空')
+  return faces
+    .map((face) => {
+      const surface = face.surface
+      function sample(u, v) {
+        const point = surface.wrapped.Value(u, v)
+        try {
+          return [point.X(), -point.Z()]
+        } finally {
+          point.delete()
+        }
+      }
+      try {
+        // Drawing SVGs invert V. Recover the actual X and negative Z basis.
+        const [x0, y0] = sample(0, 0),
+          [x1, y1] = sample(1, 0),
+          [x2, y2] = sample(0, -1)
+        const matrix = [x1 - x0, y1 - y0, x2 - x0, y2 - y0, x0, y0].map(number)
+        const d = paths(drawFaceOutline(face))
+        if (!d) throw Error('剖面轮廓为空')
+        return `<path transform="matrix(${matrix.join(' ')})" d="${d}"/>`
+      } finally {
+        surface.delete()
+      }
+    })
+    .join('')
+}
+
+export function projectSheet(part, [min, max], rectangular, features = {}, target) {
+  const { counterbore: bore, chamfer } = features
   const [x, y, z] = max.map((v, i) => number(v - min[i]))
   const u = Math.max(x, y, z) / 100
   const gap = 19 * u,
@@ -18,7 +57,8 @@ export function projectSheet(part, [min, max], rectangular) {
     right = left + x + gap,
     bottom = top + y + gap
   const width = right + y + 15 * u,
-    height = bottom + z + 16 * u
+    sectionY = bottom + z + 14 * u,
+    height = (bore ? sectionY : bottom) + z + 16 * u
   const ink = '#263453',
     accent = '#544bd4'
   const line = 0.32 * u
@@ -46,7 +86,7 @@ export function projectSheet(part, [min, max], rectangular) {
     ${text(length / 2, -7.7 * u, length, accent)}</g>`
   // Dimension only a complete four-hole pattern on the final top face.
   function holePattern() {
-    if (!rectangular || x < 70 * u) return ''
+    if (!rectangular || x < 70 * u || bore?.index !== undefined) return ''
     const holes = []
     for (const edge of part.edges) {
       if (edge.geomType !== 'CIRCLE' || !edge.isClosed) continue
@@ -69,7 +109,12 @@ export function projectSheet(part, [min, max], rectangular) {
     const pitch = [xs, ys].map(([a, b]) => number(Math.abs(a - b))).join(' × ')
     return (
       `<path id="centres" d="${cx}" stroke="${accent}" stroke-width="${0.14 * u}"/>` +
-      text(left + x / 2, top + y + gap / 2 + u, '4 × Ø' + d + '    ·    孔距 ' + pitch, accent)
+      text(
+        left + x / 2,
+        top + y + gap / 2 + u,
+        '4 × Ø' + (bore?.through ?? d) + '    ·    孔距 ' + pitch,
+        accent,
+      )
     )
   }
   const titleY = height - 4.2 * u
@@ -78,6 +123,31 @@ export function projectSheet(part, [min, max], rectangular) {
     view('XZ', left - min[0], bottom + max[2]),
     view('YZ', right - min[1], bottom + max[2]),
   ]
+  if (bore) {
+    const axis = top + max[1] - target.y
+    const start = left - 3 * u,
+      end = left + x + 3 * u
+    const label =
+      'A–A  ·  通孔 Ø' +
+      number(bore.through) +
+      '  ·  沉孔 Ø' +
+      number(bore.diameter) +
+      ' 深 ' +
+      number(bore.depth) +
+      '  ·  余厚 ' +
+      number(bore.floor)
+    // Place the section below the main views, keeping their 1:1 scale.
+    views.push(`<defs><pattern id="hatch" width="${1.25 * u}" height="${1.25 * u}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path stroke="#97a0c3" stroke-width="${0.25 * u}" d="M0 0 V${1.25 * u}"/></pattern></defs>
+      <g id="section-AA">
+      <path d="M${start} ${axis} H${end}" stroke="${accent}" stroke-width="${0.16 * u}" stroke-dasharray="${3 * u} ${u} ${0.4 * u} ${u}"/>
+      ${text(start, axis - u, 'A', accent)}${text(end, axis - u, 'A', accent)}
+      ${text(left, sectionY - 3 * u, label, ink, 'start')}
+      <g transform="translate(${left - min[0]} ${sectionY + max[2]})" fill="url(#hatch)">${sectionPaths(part, [min, max], target.y)}</g>
+      <path stroke="${accent}" stroke-width="${0.2 * u}" d="M${left + target.x - min[0]} ${sectionY - u} v${z + 2 * u}"/>
+      </g>`)
+  }
+  if (chamfer)
+    views.push(text(width - 5 * u, bottom - 5 * u, '顶面外缘  ' + chamfer + ' × 45°', accent, 'end'))
   // The axonometric inset is illustrative, never used to derive dimensions.
   if (y > 18 * u) {
     const camera = new ProjectionCamera([0, 0, 0], [1, -1, 1])

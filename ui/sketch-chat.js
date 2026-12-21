@@ -1,3 +1,4 @@
+import { finishText } from './finishing.mjs'
 import { panelPlan } from './panel-plan.mjs'
 import mount from '../examples/mount.json'
 import { channel, program } from './dialogue.js'
@@ -11,23 +12,70 @@ function refineBuild(phrase, { extrude, expectedSize }) {
     }
   if (phrase === '按目标厚度调整' && expectedSize)
     return { extrude: { ...extrude, thickness: expectedSize[2] } }
-  const patch = {}
-  for (const clause of phrase.split(/[,，;；]/)) {
-    const m = clause.match(
-      /^(厚度|外圆角|圆角|拉伸)(改为|改成|设为|增加|减小|减少|为|=)?(\d+(?:\.\d+)?)(?:mm|毫米)?$/i,
-    )
-    if (!m) throw Error('审核时可问「实体体积」，或输入「圆角改为 3 mm」。调整草图请先放弃本次方案。')
-    const key = m[1].includes('圆角') ? 'radius' : 'thickness'
-    if (key in patch) throw Error('同一参数只需指定一次。')
-    const value = Number(m[3])
-    patch[key] =
-      m[2] === '增加'
-        ? round(extrude[key] + value)
-        : ['减小', '减少'].includes(m[2])
-          ? round(extrude[key] - value)
-          : value
+  if (/^(调整|修改)?(平底)?沉孔$/.test(phrase))
+    return {
+      ui: program('Ask', '沉孔直径 × 深度（mm）', [
+        '沉孔 6 × 1.5 mm',
+        '沉孔 8 × 2 mm',
+        '沉孔 10 × 3 mm',
+        ...(extrude.counterbore ? ['取消沉孔'] : []),
+      ]),
+    }
+  if (/^(调整|修改)?(顶面)?倒角$/.test(phrase))
+    return { ui: program('Ask', '顶面外缘 · 45°', ['倒角 0.5 mm', '倒角 1 mm', '倒角 1.5 mm', '取消倒角']) }
+  return { extrude: applyFields(extrude, phrase) }
+}
+
+function applyFields(base, phrase, selected) {
+  const options = { ...base }
+  const seen = new Set()
+  const boreFields = new Set()
+  function set(key, value) {
+    if (seen.has(key) || (key === 'counterbore' && boreFields.size)) throw Error('同一参数只需指定一次。')
+    seen.add(key)
+    if (value === null) delete options[key]
+    else options[key] = value
   }
-  return { extrude: { ...extrude, ...patch } }
+  for (const clause of phrase.split(/[,，;；]/)) {
+    if (/^(取消|去掉)(倒角|沉孔)$/.test(clause)) {
+      set(clause.endsWith('沉孔') ? 'counterbore' : 'chamfer', null)
+      continue
+    }
+    const bore = clause.match(
+      /^(?:给)?(选中孔|全部圆孔)?(?:做|加)?(?:平底)?沉孔(?:改为|改成|设为|为|=)?[Øφ]?(\d+(?:\.\d+)?)(?:mm|毫米)?[x×*深](\d+(?:\.\d+)?)(?:mm|毫米)?$/i,
+    )
+    if (bore) {
+      const index =
+        bore[1] === '选中孔' ? selected : bore[1] ? undefined : (base.counterbore?.index ?? selected)
+      if (bore[1] === '选中孔' && index === undefined) throw Error('请在原草图上选中圆形通孔。')
+      set('counterbore', {
+        diameter: Number(bore[2]),
+        depth: Number(bore[3]),
+        ...(index !== undefined ? { index } : {}),
+      })
+      continue
+    }
+    const dimension = clause.match(/^沉孔(深度|直径)(?:改为|改成|设为|为|=)?(\d+(?:\.\d+)?)(?:mm|毫米)?$/i)
+    if (dimension && base.counterbore) {
+      const field = dimension[1] === '深度' ? 'depth' : 'diameter'
+      if (seen.has('counterbore') || boreFields.has(field)) throw Error('同一参数只需指定一次。')
+      boreFields.add(field)
+      options.counterbore = { ...options.counterbore, [field]: Number(dimension[2]) }
+      continue
+    }
+    const m = clause.match(
+      /^(厚度|外圆角|圆角|拉伸|顶面倒角|倒角|C)(改为|改成|设为|增加|减小|减少|为|=)?(\d+(?:\.\d+)?)(?:mm|毫米)?$/i,
+    )
+    if (!m) throw Error('可输入「倒角 1 mm」或「沉孔 8 × 2 mm」。')
+    const key = m[1].includes('圆角') ? 'radius' : /倒角|c/i.test(m[1]) ? 'chamfer' : 'thickness'
+    const value = Number(m[3])
+    const old = base[key] ?? 0
+    set(
+      key,
+      m[2] === '增加' ? round(old + value) : ['减小', '减少'].includes(m[2]) ? round(old - value) : value,
+    )
+  }
+  return options
 }
 
 function localSketch({ selection: index, entities, text, measured, review }) {
@@ -36,25 +84,48 @@ function localSketch({ selection: index, entities, text, measured, review }) {
     .replace(/\s/g, '')
     .replace(/^(请)?(把|将)?(它|这个|这里)?/, '')
     .replace(/[。！!]$/, '')
-  if (/^(查看)?(实体尺寸|校验结果|体积|实体体积|实体信息)(?:是多少|多大)?[?？]?$/.test(phrase)) {
+  if (
+    /^(查看)?(实体尺寸|校验结果|体积|实体体积|实体信息|沉孔深度|剩余板厚|余厚)(?:是多少|多大)?[?？]?$/.test(
+      phrase,
+    )
+  ) {
     if (!measured)
       throw Error(review ? '尚无有效实体，请先修正参数。' : '当前版本还没有计算结果，请先拉伸草图。')
+    if (/余厚|板厚|沉孔深度/.test(phrase) && !measured.counterbore) throw Error('当前实体没有沉孔。')
     const n = (v) => +v.toFixed(3)
     return {
       ui: program('Facts', 'Open CASCADE 实测', [
         '外形 ' + measured.size.map(n).join(' × ') + ' mm',
         '体积 ' + n(measured.volume) + ' mm³',
+        ...(finishText(measured) ? [finishText(measured) + ' mm'] : []),
+        ...(measured.counterbore ? ['孔底余厚 ' + n(measured.counterbore.floor) + ' mm'] : []),
         '开孔操作 ' + measured.operations + ' 次，其中 ' + measured.redundant + ' 次未额外切除材料。',
       ]),
     }
   }
   if (review) return refineBuild(phrase, review)
+  if (/^(?:平底)?沉孔$/.test(phrase)) {
+    if (entity?.kind !== 'circle' || entity.layer !== 1) throw Error('请先点选一个圆形通孔。')
+    const d = round(entity.a * 2)
+    return {
+      ui: program('Ask', '仅加工图元 ' + (index + 1) + ' · 通孔 Ø' + d + ' mm', [
+        '拉伸 4 mm，沉孔 ' + round(d + 2) + ' × 1 mm',
+        '拉伸 6 mm，沉孔 ' + round(d + 4) + ' × 2 mm',
+      ]),
+    }
+  }
   if (phrase === '拉伸')
     return { ui: program('Ask', '按整张草图拉伸，厚度是多少？', ['拉伸 3 mm', '拉伸 5 mm', '拉伸 8 mm']) }
   const solid = phrase.match(
-    /(?:^|[,，;；]|再|然后)拉伸(?:到|为)?(\d+(?:\.\d+)?)(?:mm|毫米)?(?:[,，](?:外)?圆角(?:为|改为)?(\d+(?:\.\d+)?)(?:mm|毫米)?)?$/i,
+    /(?:^|[,，;；]|再|然后)拉伸(?:到|为)?(\d+(?:\.\d+)?)(?:mm|毫米)?(?:[,，;；](.+))?$/i,
   )
-  const extrude = solid ? { thickness: Number(solid[1]), radius: Number(solid[2] || 0) } : undefined
+  const extrude = solid ? { thickness: Number(solid[1]), radius: 0 } : undefined
+  if (solid?.[2]) {
+    const selected = entity?.kind === 'circle' && entity.layer === 1 && solid.index === 0 ? index : undefined
+    const next = applyFields(extrude, solid[2], selected)
+    if (next.thickness !== extrude.thickness) throw Error('拉伸厚度只需指定一次。')
+    Object.assign(extrude, next)
+  }
   if (solid?.index === 0 && phrase.startsWith('拉伸')) return { extrude }
   const edits = solid ? phrase.slice(0, solid.index).replace(/[,，;；]$/, '') : phrase
   if (/^(绘制|生成|创建)?显示屏安装板$/.test(edits))
@@ -130,7 +201,10 @@ export function createSketchChat({ context, active, extrude, revise }) {
     input.select()
   }
   $('customPanel').onclick = () =>
-    suggest('绘制 120 × 80 mm 安装板，孔径 4 mm，边距 8 mm，开窗 54 × 28 mm，拉伸 5 mm，圆角 6 mm')
+    suggest(
+      '绘制 120 × 80 mm 安装板，孔径 4 mm，边距 8 mm，开窗 54 × 28 mm，拉伸 5 mm，圆角 6 mm，倒角 1 mm，沉孔 8 × 2 mm',
+    )
+  $('selectedBore').onclick = () => suggest('拉伸 6 mm，给选中孔做沉孔 8 × 2 mm')
   $('centerSelection').onclick = () => suggest('居中')
   $('moveSelection').onclick = () => suggest('移动')
   $('exampleMount').onclick = () => suggest('绘制显示屏安装板，拉伸 4 mm，圆角 5 mm')
@@ -156,6 +230,7 @@ export function createSketchChat({ context, active, extrude, revise }) {
     }
     const item = entities[selection]
     $('exampleSelection').hidden = $('moveSelection').hidden = !item
+    $('selectedBore').hidden = item?.kind !== 'circle' || item.layer !== 1
     $('centerSelection').hidden = !item || item.layer === 0
     $('selectionLabel').textContent = item ? layers[item.layer] + ' ·' : '二维草图'
     $('selectionSize').textContent = item
@@ -175,7 +250,9 @@ export function createSketchChat({ context, active, extrude, revise }) {
     input.placeholder = chat.busy()
       ? '等待 Agent 返回…'
       : review
-        ? '问体积，或说「圆角 3 mm」'
+        ? review.extrude.counterbore
+          ? '问余厚，或调整沉孔'
+          : '问体积，或说「调整倒角」'
         : chat.external()
           ? '描述草图修改要求…'
           : item

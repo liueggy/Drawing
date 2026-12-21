@@ -120,7 +120,7 @@
 <div class="panelTitle"><div class="group"><i data-lucide="bot"></i>草图 Agent<small id="sketchSource">本地</small></div><button id="exitAgent" title="关闭助手，切换为手动编辑"><i data-lucide="pen-line"></i>手动编辑</button></div>
 <section id="selectionInfo">
 <div class="selectionHeading"><i data-lucide="mouse-pointer-2"></i><strong id="selectionLabel"></strong><b id="selectedEntity"></b><b id="selectionSize"></b></div>
-<div id="selectionTools"><button id="moveSelection"><i data-lucide="hand"></i>移动</button><button id="centerSelection"><i data-lucide="scan"></i>居中</button><button id="exampleSelection"><i data-lucide="box"></i>修改后拉伸</button></div>
+<div id="selectionTools"><button id="moveSelection"><i data-lucide="hand"></i>移动</button><button id="centerSelection"><i data-lucide="scan"></i>居中</button><button id="selectedBore" title="只给选中的孔添加平底沉孔" hidden>沉孔</button><button id="exampleSelection"><i data-lucide="box"></i>修改后拉伸</button></div>
 </section>
 <div id="buildRequest" class="request" hidden></div>
 <div class="planHead">
@@ -137,6 +137,7 @@
 <button id="rebuild" title="重新计算实体"><i data-lucide="rotate-ccw"></i>重新计算</button>
 <button type="button" id="abortBuild" hidden>停止计算</button>
 </form>
+<details class="finishControls" id="buildFinish"></details>
 <div id="buildDetails"></div>
 <p id="buildNote" role="status"></p>
 <div id="buildViews" role="group" aria-label="审核视图">
@@ -168,7 +169,7 @@
 <div class="group"><textarea rows="1" id="sketchPrompt" maxlength="1200" autocomplete="off" aria-label="草图修改要求" placeholder="点选图元后输入修改要求"></textarea><button class="primary" id="askSketch" title="发送草图要求"><i data-lucide="arrow-up"></i></button><button type="button" id="stopSketch" hidden>停止</button></div>
 </form></aside>
 </main>
-<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.7</span></footer>
+<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.8</span></footer>
 <dialog id="examplesDialog"><div class="panelTitle">本地指令示例<button id="hideExamples" title="关闭"><i data-lucide="x"></i></button></div>
 <section><p>先点选板件，也可以直接指定板件名称。多个参数用逗号隔开，单位为毫米。
 </p><button>加厚一点</button><button>底板厚度改为 4 mm</button><p>点击示例填入输入框。</p>
@@ -185,7 +186,8 @@
 <label>厚度 <small>mm</small><input type="number" min="0.1" max="1000" step="any" id="solidDepth" value="3" required></label>
 <label>外圆角半径 <small>mm</small><input type="number" min="0" max="50000" step="any" id="solidRadius" value="0" required></label>
 </div>
-<p>轮廓层放一个矩形或圆，开孔层切穿。包含隐藏图层，忽略辅助线。</p>
+<details class="finishControls" id="solidFinish"></details>
+<p>包含隐藏轮廓和开孔，忽略辅助线。</p>
 <div id="solidStatus" role="status" hidden></div>
 <div id="solidWarning" role="status"></div>
 <div id="solidFiles" hidden>
@@ -199,6 +201,15 @@
 </form></dialog>
 <dialog id="dialog"><div class="panelTitle"><span id="dialogTitle"></span><button id="close" title="关闭"><i data-lucide="x"></i></button></div><div id="content"></div></dialog>
 <div id="toast" role="status" hidden></div>
+<template id="finishTemplate">
+<summary>倒角与沉孔</summary>
+<fieldset>
+<label>顶面倒角<input type="number" step="any" min="0" placeholder="0"></label>
+<label>沉孔直径<input type="number" step="any" min="0.02" placeholder="Ø"></label>
+<label>沉孔深度<input type="number" step="any" min="0.01" placeholder="深"></label>
+<small></small><button type="button">清除</button>
+</fieldset>
+</template>
 <noscript>请在浏览器中启用 JavaScript。</noscript>
 <script>/*SCRIPT*/</script>
 </body></html>

@@ -1,4 +1,4 @@
-# Drawing 0.7 · Open CASCADE Technology
+# Drawing 0.8 · Open CASCADE Technology
 
 Drawing 使用 Open CASCADE Technology（OCCT，Open CASCADE SAS）及其 WebAssembly 绑定生成草图实体。Drawing-OCCT.js 是独立、可更换的内核文件。该文件和下载的工作台应来自同一份可信构建。浏览器运行时不会访问 CDN。
 

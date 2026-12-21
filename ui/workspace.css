@@ -1312,7 +1312,7 @@ body:not(.editing) main:has(aside.open) #canvas,
   .reviewChat #buildCard {
     margin-bottom: 4px;
   }
-  .reviewChat #buildRequest {
+  #agentPane #buildRequest {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1507,4 +1507,55 @@ body:not(.editing) main:has(aside.open) #canvas,
   #agentPane:has(#timeline[hidden]) .agentActions {
     margin-top: 4px;
   }
+}
+
+.finishControls {
+  font-size: 12px;
+  margin: 10px 0 0;
+  color: var(--mute);
+}
+.finishControls summary {
+  cursor: pointer;
+  font-weight: 500;
+  line-height: 1.5;
+  color: #454e72;
+}
+.finishControls fieldset {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 0;
+  padding: 7px 0 0;
+  margin: 0;
+  gap: 6px;
+  align-items: center;
+}
+.finishControls label {
+  font-size: 12px;
+  min-width: 0;
+}
+.finishControls fieldset input {
+  height: 31px;
+  margin: 4px 0 0;
+  background: white;
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 13px;
+  width: 100%;
+}
+.finishControls small {
+  grid-column: span 2;
+  color: var(--mute);
+  font-size: 11px;
+}
+.finishControls button,
+#solidSettings .finishControls button {
+  height: 25px;
+  padding: 0 6px;
+  color: var(--a);
+  font-size: 12px;
+  justify-self: end;
+}
+#agentPane:has(#buildFinish[open]) #buildCard {
+  max-height: 58%;
+  flex-shrink: 1;
 }

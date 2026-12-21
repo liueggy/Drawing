@@ -165,9 +165,46 @@ def check(browser, name, folder):
     q("#sketchPrompt").press("Enter")
     wait_for("ready")
     expect(q("#buildDetails")).to_contain_text("120 × 80 × 5 mm")
+    expect(q("#buildDetails")).to_contain_text("余厚 3 mm")
+    expect(q("#buildFinish")).to_contain_text("顶面 C1")
     q("#reviewSheet").click()
     expect(image).to_be_visible()
-    q("#cancelPlan").click()
+    send("沉孔深度改为 5 mm")
+    wait_for("failed")
+    expect(q("#buildNote")).to_contain_text("板厚")
+    expect(image).to_have_count(0)
+    expect(q("#acceptPlan")).to_be_disabled()
+    send("调整沉孔")
+    q("#sketchUI button").nth(2).click()
+    wait_for("ready")
+    expect(q("#buildDetails")).to_contain_text("余厚 2 mm")
+    expect(image).to_be_visible()
+    send("余厚是多少？")
+    expect(q("#sketchUI")).to_contain_text("孔底余厚 2 mm")
+    with page.expect_download() as updated_task:
+        q("#savePlan").click()
+    saved = json.loads(updated_task.value.path().read_bytes())
+    assert saved["extrude"] == {"thickness": 5, "radius": 6, "chamfer": 1,
+                                 "counterbore": {"diameter": 10, "depth": 3}}
+    q("#acceptPlan").click()
+    with page.expect_download() as section:
+        q("#checked-svg").click()
+    svg = section.value.path().read_text()
+    assert "section-AA" in svg and "沉孔 Ø10 深 3" in svg
+    q("#undo").click()
+    expect(q("#checkedSolid")).to_be_hidden()
+    assert js("DrawingAgent.inspect().entities") == original["entities"]
+    ring = q('#sketch circle[data-idx="1"]').first.bounding_box()
+    page.mouse.click(ring['x']+ring['width']/2,ring['y'])
+    expect(q("#selectedBore")).to_be_visible()
+    q("#selectedBore").click()
+    q("#sketchPrompt").press("Enter")
+    expect(q("#solidFinish summary")).to_contain_text("图元 2")
+    q("#solidRun").click()
+    expect(q("#solidInfo")).to_contain_text("图元 2", timeout=50000)
+    q("#solidClose").click()
+    send("余厚是多少？")
+    expect(q("#sketchUI")).to_contain_text("孔底余厚 4 mm")
     assert js("DrawingAgent.inspect().entities") == original["entities"]
     assert not errors, errors
     page.close()

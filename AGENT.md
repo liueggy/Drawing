@@ -73,6 +73,18 @@ DrawingAgent.run({
 - measured 携带当前版本最近一次有效实体的 size、volume、operations 和 redundant，单位为 mm、mm³ 和次数。审核时它对应当前副本，目标不符时仍会提供实测值。未建模、参数已变或计算失败时为 null。只在用户提问时发送这些数据。
 - 原生 CLI 的 apply 和流式输入继续使用 drawing.plan/1。要在命令行分步执行，请先提取任务内的 plan，再运行草图与实体命令。含 extrude 的组合任务由浏览器工作台执行。
 
+### 加工参数
+
+`drawing.task/1` 和模型回复均可在 extrude 中加入以下可选字段。单位为毫米，示例表示顶面外缘做 C1 倒角，仅给最终草图的第 2 个图元加工 Ø8、深 2 的平底沉孔。
+
+```json
+{"extrude":{"thickness":5,"radius":6,"chamfer":1,"counterbore":{"index":1,"diameter":8,"depth":2}}}
+```
+
+- index 是执行完 plan 后的零基图元下标，必须指向开孔层的圆。省略 index 会加工全部圆孔，要求同径。单孔目标在草图版本改变后不会自动沿用。不要把旧下标映射到已增删图元的草图。
+- 审核中修改时返回完整 extrude，保留不变的参数。去掉 counterbore 可取消沉孔，chamfer 设为 0 可取消倒角。measured.counterbore 包含 count、through、diameter、depth、floor 和可选 index，floor 是板厚减去沉孔深度。operations 统计草图开孔操作，沉孔另按 count 统计。
+- 用命令行复现时，`node scripts/solid.mjs mount.drawing mount-finished 5 6 examples/mount-finish.json` 的最后一项仅含 chamfer 和 counterbore。生成的 part.svg 在三视图下方附加 A–A 剖面，沿第一个目标孔中心与 XZ 平面平行。SVG 用于审核，STEP 保留三维实体。
+
 ## 体验草图计划
 
 点击「二维草图」，选择「预览」。内置任务用 10 步生成一块 100 × 60 mm 显示屏安装板，四角开直径 3.2 mm 的孔，孔心离相邻边 7 mm。最后将窗口从 40 × 22 mm 调整为 44 × 22 mm，删除临时中心线。这里只画二维轮廓，实际装配前请核对孔径、装配间隙和材料。

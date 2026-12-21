@@ -1,3 +1,5 @@
+import { finishing, finishText } from './finishing.mjs'
+import { finishControls } from './finish-controls.js'
 import { viewSolid } from './solid-view.js'
 
 const $ = (id) => document.getElementById(id)
@@ -11,6 +13,8 @@ export function createSolid({ snapshot, refresh, save, notify }) {
     message = '',
     viewer,
     generation = 0
+  const controls = finishControls($('solidFinish'), update)
+  let finishRevision
   function release() {
     generation++
     viewer?.dispose()
@@ -39,12 +43,23 @@ export function createSolid({ snapshot, refresh, save, notify }) {
   function update() {
     const current = snapshot()
     syncDownloads(current.revision)
-    const valid = !current.busy
+    if (!job && finishRevision !== current.revision) {
+      controls.set({})
+      finishRevision = current.revision
+    }
+    let extra
+    try {
+      extra = controls.read()
+    } catch {}
+    const valid = !current.busy && !!extra
+    controls.disable(!!job)
     const changed =
       result &&
       (result.revision !== current.revision ||
         result.thickness !== $('solidDepth').valueAsNumber ||
-        result.radius !== $('solidRadius').valueAsNumber)
+        result.radius !== $('solidRadius').valueAsNumber ||
+        !extra ||
+        finishText(result) !== finishText(extra))
     for (const id of ['solidDepth', 'solidRadius']) $(id).disabled = !!job
     $('solidRun').hidden = !!job
     $('solidRun').disabled = !valid
@@ -55,14 +70,21 @@ export function createSolid({ snapshot, refresh, save, notify }) {
     $('solidStatus').hidden = !job && !message
     $('solidStatus').setAttribute('aria-busy', !!job)
     const warnings = []
-    if (!valid) warnings.push('请先应用或取消 Agent 预览。')
+    if (!extra) warnings.push('请填写沉孔直径和深度，或清除加工参数。')
+    if (current.busy) warnings.push('请先应用或取消 Agent 预览。')
     if (changed) warnings.push('草图或参数已变更，下方文件仍对应上次结果。')
     if (result) {
       $('solid-svg').hidden = !result.svg
       const { metrics } = result
       $('solidMetrics').textContent = metrics.size.map(num).join(' × ') + ' mm'
       $('solidVolume').textContent = num(metrics.volume) + ' mm³'
-      $('solidInfo').textContent = '厚度 ' + result.thickness + ' mm · 圆角 ' + result.radius + ' mm'
+      $('solidInfo').textContent =
+        '厚度 ' +
+        result.thickness +
+        ' mm · 圆角 ' +
+        result.radius +
+        ' mm' +
+        (finishText(result) ? ' · ' + finishText(result) : '')
       if (metrics.redundant) warnings.push(metrics.redundant + ' 个开孔未额外切除材料，请检查重叠或相切。')
     }
     $('solidWarning').textContent = warnings.join(' ')
@@ -83,7 +105,13 @@ export function createSolid({ snapshot, refresh, save, notify }) {
     if (output.error) message = output.error
     else {
       release()
-      result = { ...output, revision: task.revision, thickness: task.thickness, radius: task.radius }
+      result = {
+        ...output,
+        revision: task.revision,
+        thickness: task.thickness,
+        radius: task.radius,
+        ...task.features,
+      }
       message = ''
     }
     update()
@@ -96,12 +124,12 @@ export function createSolid({ snapshot, refresh, save, notify }) {
     const { sketch, revision } = snapshot()
     const thickness = $('solidDepth').valueAsNumber,
       radius = $('solidRadius').valueAsNumber
-    launch({ sketch, revision, thickness, radius })
+    launch({ sketch, revision, thickness, radius, ...controls.read() })
   }
   // Interactive extrusion and proposal checking share a single OCCT worker slot.
-  function launch({ sketch, revision, thickness, radius, staged }) {
+  function launch({ sketch, revision, thickness, radius, staged, ...features }) {
     const loader = document.createElement('script')
-    const task = { loader, revision, thickness, radius, staged }
+    const task = { loader, revision, thickness, radius, staged, features }
     job = task
     if (!staged) message = ''
     loader.src = './Drawing-OCCT.js'
@@ -121,7 +149,7 @@ export function createSolid({ snapshot, refresh, save, notify }) {
         task.worker.onmessage = (e) => finish(task, e.data)
         task.worker.onerror = () =>
           finish(task, { error: '内核启动或计算失败，请检查浏览器的 WebAssembly 支持。' })
-        task.worker.postMessage({ sketch, thickness, radius, packed }, [packed.buffer])
+        task.worker.postMessage({ sketch, thickness, radius, packed, ...features }, [packed.buffer])
       } catch {
         finish(task, { error: '请检查内核文件版本和浏览器的 Worker 支持。' })
       }
@@ -175,11 +203,13 @@ export function createSolid({ snapshot, refresh, save, notify }) {
       result = { ...output, ...options, revision: snapshot().revision }
       $('solidDepth').value = options.thickness
       $('solidRadius').value = options.radius
+      finishRevision = result.revision
+      controls.set(options)
       message = ''
       update()
       refresh()
     },
-    preview({ thickness, radius = 0 }) {
+    preview({ thickness, radius = 0, ...features }) {
       if (job || snapshot().busy || document.querySelector('dialog[open]'))
         throw Error('请先结束预览、关闭对话框或等待当前拉伸任务。')
       if (
@@ -191,6 +221,10 @@ export function createSolid({ snapshot, refresh, save, notify }) {
         radius > 50000
       )
         throw Error('请检查厚度和外圆角半径。')
+      if (Object.keys(features).some((key) => !['counterbore', 'chamfer'].includes(key)))
+        throw Error('无法识别的拉伸参数。')
+      controls.set(finishing(features))
+      finishRevision = snapshot().revision
       $('solidDepth').value = thickness
       $('solidRadius').value = radius
       // Keep the previous downloadable part until the user agrees to replace it.

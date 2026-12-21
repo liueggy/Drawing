@@ -20,7 +20,7 @@ function kernel(packed) {
 }
 self.onmessage = async ({ data }) => {
   try {
-    const params = inputs(data.sketch, data.thickness, data.radius)
+    const params = inputs(data.sketch, data.thickness, data.radius, data)
     const oc = await kernel(data.packed)
     self.postMessage(generate(oc, params))
   } catch (e) {

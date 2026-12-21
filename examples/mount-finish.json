@@ -1,0 +1,7 @@
+{
+  "chamfer": 1,
+  "counterbore": {
+    "diameter": 8,
+    "depth": 2
+  }
+}
