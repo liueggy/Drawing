@@ -1,5 +1,9 @@
 # 将 Agent 接到 Drawing
 
+## 零件与装配
+
+完整版的 DrawingCAD.run 接受 drawing.model/1 参数。对话中 document 为 model 时请返回完整的 model 或 OpenUI 的 ui。选中实例的下标从零开始，未选中时为 null。详见 [建模接口和示例](MODEL.md)。
+
 ## 使用自己的模型
 
 双击 HTML 默认离线，不包含语言模型。要连接模型，可从解压目录运行下面的启动器。它打开一个临时 Chromium 工作台，使用兼容 OpenAI Chat Completions 的接口。示例假设本机已有模型服务，请替换地址与模型名。源码用户先运行 npm run build。
@@ -12,7 +16,7 @@ python scripts/desktop_agent.py --url http://127.0.0.1:11434/v1/chat/completions
 
 - 轻量版加 --lite。服务需要认证时，在启动进程的环境变量 DRAWING_API_KEY 中设置令牌。外部地址仅允许 HTTPS，本机回环地址也支持 HTTP。凭据由 Python 进程读取，页面中不存储密钥。
 - 「外部」表示已连接适配器，发送第一条要求时才调用指定服务。每次发送包含要求和选中的对象、对应文档内容（装配参数或全部草图图元，包括隐藏层）、该文档最近六次成功交互的摘要、当前追问和可用的实测数据。审核中发消息还会发送副本和校验信息。只使用你信任、允许处理这些数据的服务。切换文档不会清除各自的对话历史，换项目可重新启动。临时窗口关闭前请保存，下载写入当前目录的 Drawing-编号 文件。
-- 模型必须返回单个 JSON 对象。支持以 Ask 追问、Facts 展示说明、patch 调整装配、plan 修改草图或 extrude 发起拉伸。需要先画图再建模时，同时返回 plan 和 extrude。模型只能建议，看到的摘要可能出错。请检查实际几何、变更表和时间线后再采纳。
+- 模型必须返回单个 JSON 对象。支持以 Ask 追问、Facts 展示说明、model 定义机械零件与装配、patch 调整示例板件、plan 修改草图或 extrude 发起拉伸。需要先画图再建模时，同时返回 plan 和 extrude。模型只能建议，看到的摘要可能出错。请检查实际几何、变更表和时间线后再采纳。
 - 请求最长等候 60 秒，停止会忽略迟到的回答。已发出的 HTTP 请求可能仍在服务端计算。脚本只负责通信，未在本机启动模型。可用 python scripts/desktop_test.py 在构建后的源码目录运行本机模拟接口测试。
 
 ## 给宿主程序接入对话
@@ -21,7 +25,7 @@ python scripts/desktop_agent.py --url http://127.0.0.1:11434/v1/chat/completions
 
 ```js
 const disconnect = DrawingWorkspace.connect(async (request, signal) => {
-  if (request.document === 'sketch') {
+  if (request.document !== 'assembly') {
     return {ui: 'root = Facts("草图", ["这个示例只处理装配"])'}
   }
   const {selection, model, text, answerTo} = request

@@ -20,9 +20,9 @@ async function main() {
     throw Error('加工参数只允许 chamfer 和 counterbore')
   const params = inputs(JSON.parse(await readFile(file, 'utf8')), Number(thickness), Number(radius), options)
   const oc = await init({ print: () => {} })
-  const { step, stl, svg, metrics } = generate(oc, params)
+  const { step, stl, svg, dxf, metrics } = generate(oc, params)
   await mkdir(out)
-  for (const [ext, blob] of Object.entries({ step, stl, ...(svg && { svg }) }))
+  for (const [ext, blob] of Object.entries({ step, stl, ...(dxf && { dxf }), ...(svg && { svg }) }))
     await writeFile(join(out, 'part.' + ext), new Uint8Array(await blob.arrayBuffer()), { flag: 'wx' })
   console.log(JSON.stringify(metrics))
 }

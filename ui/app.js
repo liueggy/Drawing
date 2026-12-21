@@ -1,3 +1,5 @@
+import { createDesk } from './model.js'
+import { appear } from './movement.js'
 import { createReview } from './review.js'
 import { createSolid } from './solid.js'
 import {
@@ -585,6 +587,14 @@ $('file').onchange = async (e) => {
 }
 document.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]') || e.target.matches('input, select, textarea')) return
+  if (document.body.classList.contains('modeling')) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault()
+      $('modelSave').click()
+    }
+    if (e.key.toLowerCase() === 'f') $('modelFit').click()
+    return
+  }
   if (sketch?.visible() && sketch.key(e)) return
   const k = e.key.toLowerCase()
   if (e.ctrlKey || e.metaKey) {
@@ -776,6 +786,10 @@ async function init() {
       apply(next)
     },
   })
+  if (!LITE) createDesk({ solid, save })
+  for (const id of ['assembly', 'draft', 'sketchTab'])
+    $(id).addEventListener('click', () => appear($('canvas')))
+  appear(document.querySelector('main'))
   review.begin()
   if (!review.pending()) render(true)
   refresh()

@@ -1,3 +1,4 @@
+import { appear } from './movement.js'
 import { createParser } from '@openuidev/lang-core'
 
 // Only literal, single-card OpenUI programs. No URLs, embedded HTML, bindings or tool calls.
@@ -67,6 +68,12 @@ window.DrawingWorkspace = Object.freeze({
 export function channel({ kind, panel, source, stop, refresh, send }) {
   let controller = null,
     question = null
+  const activity = document.createElement('div')
+  activity.className = 'thinking'
+  activity.setAttribute('role', 'status')
+  activity.hidden = true
+  activity.innerHTML = '<i></i><i></i><i></i> 正在思考'
+  panel.before(activity)
   const history = []
   function remember(text, result) {
     if (!provider) return
@@ -117,6 +124,7 @@ export function channel({ kind, panel, source, stop, refresh, send }) {
       } else panel.append(row)
     }
     panel.hidden = false
+    appear(panel)
   }
   stop.onclick = () => controller?.abort()
   channels.push({ reset })
@@ -124,6 +132,8 @@ export function channel({ kind, panel, source, stop, refresh, send }) {
     if (!provider) return local(context)
     const ctl = new AbortController()
     controller = ctl
+    activity.hidden = false
+    appear(activity)
     refresh()
     const timer = setTimeout(() => ctl.abort(), 60000)
     try {
@@ -138,6 +148,7 @@ export function channel({ kind, panel, source, stop, refresh, send }) {
       return result
     } finally {
       controller = null
+      activity.hidden = true
       clearTimeout(timer)
       refresh()
     }

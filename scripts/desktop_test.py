@@ -49,6 +49,14 @@ class Handler(BaseHTTPRequestHandler):
                                 'counterbore': {'diameter': 8, 'depth': 1, 'index': 1}},
                     'expectedSize': [120, 70, 4],
                 }
+        elif req['document'] == 'model':
+            assert req['tools']['format'] == 'drawing.model/1'
+            assert req['selection'] is None
+            data = {'model': {'format': 'drawing.model/1', 'title': '销轴',
+                              'parts': [{'id': 'Pin', 'name': '销轴', 'color': '#adcafe',
+                                         'features': [{'op': 'add', 'shape': 'cylinder',
+                                                       'radius': 3, 'height': 24}]}],
+                              'instances': [{'part': 'Pin'}]}}
         elif req['answerTo']:
             assert req['selection']['id'] == 'cover'
             assert req['text'] == '加 1 mm'
@@ -84,6 +92,14 @@ async def check(server):
                 assert not await page.evaluate("localStorage.getItem('drawing.sketch.v1')")
                 await page.locator('#acceptPlan').click()
         await expect(page.locator('#sketchUI')).to_contain_text('已核对厚度')
+        page = await browser.new_page()
+        await connect(page, Path('dist/Drawing.html'), url, 'test')
+        result = await page.evaluate('''async () => {
+            await DrawingCAD.request('生成销轴')
+            return DrawingCAD.inspect()
+        }''')
+        assert result['size'] == [6, 6, 24], result
+        assert await page.evaluate("DrawingCAD.file('dxf').size > 500")
         await browser.close()
 
 

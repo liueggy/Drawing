@@ -1,11 +1,14 @@
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Drawing 图灵 · 设计工作台</title><style>/*STYLE*/</style></head>
+<link rel="icon" href="ICON_DATA"><title>Drawing 图灵 · 设计工作台</title><style>/*STYLE*/</style></head>
 <body>
 <header>
-<div class="brand"><span><i data-lucide="boxes"></i></span>Drawing <b>图灵</b></div>
+<div class="brand"><img width="38" height="38" src="ICON_DATA" alt="">Drawing <b>图灵</b></div>
 <div class="project"><i data-lucide="folder-open"></i><span id="projectName">环境传感器模组</span> <span id="saved">本地项目</span></div>
-<div class="space"></div><button id="load" title="打开草图或装配参数"><i data-lucide="folder-input"></i><span>打开</span></button><input id="file" type="file" accept=".json,.drawing" hidden>
+<div class="space"></div>
+<button id="modelTab" hidden><i data-lucide="boxes"></i>零件与装配</button>
+<button id="modelBack" hidden><i data-lucide="panel-left"></i>返回工作台</button>
+<button id="load" title="打开草图或装配参数"><i data-lucide="folder-input"></i><span>打开</span></button><input id="file" type="file" accept=".json,.drawing" hidden>
 <button id="save" aria-label="保存当前文档" data-tooltip="保存当前文档  Ctrl+S" data-placement="bottom"><i data-lucide="save"></i><span>保存</span></button>
 <div class="sep"></div>
 
@@ -159,7 +162,7 @@
 <i data-lucide="box"></i><strong id="partDimensions"></strong>
 <button id="checked-step" title="下载当前实体 STEP"><i data-lucide="download"></i>STEP</button>
 <button id="checked-stl" title="下载当前实体 STL"><i data-lucide="download"></i>STL</button>
-<button id="checked-svg" title="下载三视图 SVG"><i data-lucide="download"></i>SVG</button>
+<button id="checked-dxf">DXF</button><button id="checked-svg" title="下载三视图 SVG"><i data-lucide="download"></i>SVG</button>
 </div>
 <form id="sketchChat">
 
@@ -169,7 +172,50 @@
 <div class="group"><textarea rows="1" id="sketchPrompt" maxlength="1200" autocomplete="off" aria-label="草图修改要求" placeholder="点选图元后输入修改要求"></textarea><button class="primary" id="askSketch" title="发送草图要求"><i data-lucide="arrow-up"></i></button><button type="button" id="stopSketch" hidden>停止</button></div>
 </form></aside>
 </main>
-<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.8</span></footer>
+<section id="modelDesk" hidden>
+<aside id="modelChat">
+<div class="chatHead"><span class="agentGlyph"><i data-lucide="sparkles"></i></span><strong>建模 Agent</strong><span id="modelSource">本地</span><div class="space"></div><button id="modelOpen" title="打开建模 JSON"><i data-lucide="folder-input"></i></button><button id="modelSave" title="保存建模 JSON"><i data-lucide="save"></i></button></div>
+<div id="modelThread">
+<div id="modelQuestion" class="request" hidden></div>
+<div id="modelUI" class="agentCard" hidden></div>
+<div id="cadWorking" role="status" hidden><i data-lucide="workflow"></i><strong id="cadTool"></strong><span id="cadDetail"></span></div>
+<div id="cadReply" role="status"></div>
+<div id="modelBOM"></div>
+<div id="modelReview" hidden><button id="rejectModel">放弃</button><button id="acceptModel" class="primary"><i data-lucide="check"></i>采纳模型</button></div>
+<div id="cadError" role="alert"></div>
+</div>
+<div class="composerFoot">
+<div class="group" id="cadSuggestions"><button id="samplePart">法兰座零件</button><button id="sampleAssembly">完整装配</button><button id="sampleHoles">改为 8 孔</button></div>
+<form id="modelComposer">
+<div id="cadSelection" hidden></div>
+<textarea id="modelPrompt" rows="2" maxlength="1200" placeholder="描述零件或修改，例如「安装孔直径改为 10 mm」" aria-label="建模要求"></textarea>
+<div class="group"><span id="modelHint"></span><div class="space"></div><button type="button" id="stopModel" hidden>停止</button><button type="button" id="cancelModel" hidden>停止</button><button id="sendModel" class="primary" title="发送建模要求"><i data-lucide="arrow-up"></i></button></div>
+</form></div>
+</aside>
+<div id="modelArea">
+<div class="tabs">
+<div class="workTabs"><button id="cad3d"><i data-lucide="boxes"></i>三维模型</button><button id="cad2d"><i data-lucide="drafting-compass"></i>工程图</button></div>
+<div class="space"></div>
+<button id="cadTemplate" title="导入 DXF 图框"><i data-lucide="folder-input"></i>图纸模板</button>
+<button id="cadDefault" hidden>恢复默认</button>
+<button id="cadStep"><i data-lucide="download"></i>STEP</button>
+<button id="cadStl">STL</button>
+<button id="cadDxf" class="primary"><i data-lucide="download"></i>DXF</button>
+</div>
+<div id="cadStage">
+<div id="cadScene"></div><div id="cadPaper" hidden></div>
+<div id="cadActions" class="group">
+<button id="modelFit" title="适应窗口"><i data-lucide="scan"></i></button>
+<button id="modelExplode"><i data-lucide="layers"></i>分解</button>
+</div>
+<div id="cadLoading" hidden><span></span><strong>加载建模内核</strong></div>
+</div>
+<div id="cadFoot"><b id="cadName"></b><span id="cadSize"></span><div class="space"></div><span id="cadNote"></span></div>
+</div>
+<input id="cadFile" type="file" accept=".json" hidden><input id="templateFile" type="file" accept=".dxf" hidden>
+</section>
+
+<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.9</span></footer>
 <dialog id="examplesDialog"><div class="panelTitle">本地指令示例<button id="hideExamples" title="关闭"><i data-lucide="x"></i></button></div>
 <section><p>先点选板件，也可以直接指定板件名称。多个参数用逗号隔开，单位为毫米。
 </p><button>加厚一点</button><button>底板厚度改为 4 mm</button><p>点击示例填入输入框。</p>
@@ -193,7 +239,7 @@
 <div id="solidFiles" hidden>
 <div class="group"><strong id="solidMetrics"></strong><div class="space"></div><span id="solidVolume"></span></div>
 <div id="solidInfo"></div>
-<div class="group"><button type="button" id="solid-step"><i data-lucide="download"></i>STEP</button><button type="button" id="solid-stl"><i data-lucide="download"></i>STL</button><button type="button" id="solid-svg" title="下载三视图 SVG"><i data-lucide="download"></i>SVG</button></div>
+<div class="group"><button type="button" id="solid-step"><i data-lucide="download"></i>STEP</button><button type="button" id="solid-stl"><i data-lucide="download"></i>STL</button><button type="button" id="solid-dxf">DXF</button><button type="button" id="solid-svg" title="下载三视图 SVG"><i data-lucide="download"></i>SVG</button></div>
 </div>
 <div class="group"><small>Open CASCADE · Replicad</small><div class="space"></div>
 <button type="submit" class="primary" id="solidRun"><i data-lucide="box"></i><span>生成实体</span></button>

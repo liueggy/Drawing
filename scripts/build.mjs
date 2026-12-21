@@ -11,7 +11,13 @@ const controls = compile('ui/controls.scss', {
 }).css
 const css = (
   await transform(
-    '@layer pico{' + controls + '}' + text('ui/style.css') + text('ui/sketch.css') + text('ui/workspace.css'),
+    '@layer pico{' +
+      controls +
+      '}' +
+      text('ui/style.css') +
+      text('ui/sketch.css') +
+      text('ui/workspace.css') +
+      text('ui/model.css'),
     {
       loader: 'css',
       minify: true,
@@ -35,6 +41,7 @@ for (const lite of [false, true]) {
   ).outputFiles[0].text
   const wasm = read('target/wasm32-unknown-unknown/release/drawing.wasm').toString('base64')
   const html = text('ui/index.html')
+    .replaceAll('ICON_DATA', 'data:image/png;base64,' + read('assets/app.png').toString('base64'))
     .replace('/*STYLE*/', () => css)
     .replace('/*SCRIPT*/', () => js.replace('WASM_BASE64', wasm).replaceAll('</script', '<\\/script'))
   mkdirSync('dist', { recursive: true })

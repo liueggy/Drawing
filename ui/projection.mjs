@@ -47,7 +47,7 @@ function sectionPaths(part, [min, max], axis) {
     .join('')
 }
 
-export function projectSheet(part, [min, max], rectangular, features = {}, target) {
+export function projectSheet(part, [min, max], rectangular, features = {}, target, sheets) {
   const { counterbore: bore, chamfer } = features
   const [x, y, z] = max.map((v, i) => number(v - min[i]))
   const u = Math.max(x, y, z) / 100
@@ -69,7 +69,9 @@ export function projectSheet(part, [min, max], rectangular, features = {}, targe
     const { visible, hidden } = drawProjection(part, plane)
     const edges = paths(visible)
     if (!edges) throw Error('投影为空')
-    const back = plane === 'XY' ? '' : paths(hidden)
+    const concealed = paths(hidden)
+    sheets?.push([edges, concealed])
+    const back = plane === 'XY' ? '' : concealed
     return `<g id="${plane}" transform="translate(${a} ${b})">
       ${back ? `<path stroke="#8591ad" stroke-width="${0.2 * u}" stroke-dasharray="${1.45 * u} ${0.85 * u}" d="${back}"/>` : ''}
       <path d="${edges}"/></g>`

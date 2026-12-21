@@ -1,0 +1,97 @@
+{
+  "format": "drawing.model/1",
+  "title": "法兰轴承座",
+  "parts": [
+    {
+      "id": "Housing",
+      "name": "法兰座",
+      "color": "#6781b2",
+      "features": [
+        { "op": "add", "shape": "box", "size": [110, 82, 12], "radius": 10 },
+        { "op": "chamfer", "z": 12, "size": 1.4 },
+        { "op": "add", "shape": "cylinder", "radius": 33, "height": 24, "at": [0, 0, 12] },
+        { "op": "fillet", "z": 36, "size": 2 },
+        { "op": "cut", "shape": "cylinder", "radius": 21, "height": 40, "at": [0, 0, -1] },
+        {
+          "op": "cut",
+          "shape": "cylinder",
+          "radius": 4.5,
+          "height": 14,
+          "at": [-42, -28, -1],
+          "pattern": { "grid": [2, 2], "pitch": [84, 56] }
+        },
+        {
+          "op": "cut",
+          "shape": "cylinder",
+          "radius": 2.5,
+          "height": 12,
+          "at": [0, 0, 25],
+          "pattern": { "count": 6, "radius": 27 }
+        }
+      ]
+    },
+    {
+      "id": "Bush",
+      "name": "铜轴套",
+      "color": "#eda545",
+      "features": [
+        {
+          "op": "add",
+          "shape": "revolve",
+          "points": [
+            [12, 0],
+            [21, 0],
+            [21, 36],
+            [23, 36],
+            [23, 40],
+            [12, 40]
+          ]
+        },
+        { "op": "chamfer", "z": 40, "size": 0.8 }
+      ]
+    },
+    {
+      "id": "Shaft",
+      "name": "带键槽转轴",
+      "color": "#afbdcf",
+      "features": [
+        { "op": "add", "shape": "cylinder", "radius": 12, "height": 71 },
+        { "op": "chamfer", "z": 71, "size": 1 },
+        { "op": "cut", "shape": "box", "size": [7, 6, 24], "at": [0, -11, 49] }
+      ]
+    },
+    {
+      "id": "Bolt",
+      "name": "内六角螺钉",
+      "color": "#59647c",
+      "features": [
+        { "op": "add", "shape": "cylinder", "radius": 4, "height": 16 },
+        { "op": "add", "shape": "cylinder", "radius": 7, "height": 7, "at": [0, 0, 16] },
+        { "op": "chamfer", "z": 23, "size": 0.65 },
+        {
+          "op": "cut",
+          "shape": "extrude",
+          "points": [
+            [3.46, 0],
+            [1.73, 3],
+            [-1.73, 3],
+            [-3.46, 0],
+            [-1.73, -3],
+            [1.73, -3]
+          ],
+          "height": 5,
+          "at": [0, 0, 19]
+        }
+      ]
+    }
+  ],
+  "instances": [
+    { "part": "Housing" },
+    { "part": "Bush", "explode": [0, 0, 42] },
+    { "part": "Shaft", "at": [0, 0, -5], "explode": [0, 0, 95] },
+    { "part": "Bolt", "at": [-42, -28, -4], "explode": [-12, -12, 35] },
+    { "part": "Bolt", "at": [42, -28, -4], "explode": [12, -12, 35] },
+    { "part": "Bolt", "at": [-42, 28, -4], "explode": [-12, 12, 35] },
+    { "part": "Bolt", "at": [42, 28, -4], "explode": [12, 12, 35] }
+  ]
+}

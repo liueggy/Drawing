@@ -1,8 +1,11 @@
-# Drawing 0.8 · Open CASCADE Technology
+# Drawing 0.9 · Open CASCADE Technology
 
 Drawing 使用 Open CASCADE Technology（OCCT，Open CASCADE SAS）及其 WebAssembly 绑定生成草图实体。Drawing-OCCT.js 是独立、可更换的内核文件。该文件和下载的工作台应来自同一份可信构建。浏览器运行时不会访问 CDN。
 
 ## 维护边界
+
+- ui/model-core.mjs 调用 Replicad 的特征、变换和投影接口。ui/assembly-step.mjs 基于 Replicad 1.2.2 的 src/export/assemblyExporter.ts 改写，使用 XCAF 的 AddComponent 生成带位置与复用定义的 STEP 装配。上游 MIT 声明见 OCCT-NOTICES.txt。
+- 工程图通过 @tarikjabiri/dxf 写出，dxf-parser 读取图框，svgpath 与 simplify-js 处理投影曲线。界面过渡使用 Motion。依赖许可另见 THIRD_PARTY.txt。
 
 - 轮廓拉伸、圆角、切除、拓扑有效性检查、实体性质、网格化和 STEP / STL 写出由 Replicad 和 OCCT 完成。Drawing 只做草图映射、参数范围检查、任务管理和结果展示。体积来自实体，预览来自同一份 STL。
 - 适配代码在 ui/solid-core.mjs，浏览器与命令行共用。界面调用 ui/solid-worker.js，命令行入口是 scripts/solid.mjs。Three.js 的 STLLoader 和 OrbitControls 承担浏览器预览。

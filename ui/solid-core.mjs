@@ -1,4 +1,5 @@
 import { finishing } from './finishing.mjs'
+import { cadSheet } from './cad-sheet.mjs'
 import { projectSheet } from './projection.mjs'
 // Adapter shared by the browser Worker and Node. All solid operations go to OCCT.
 import {
@@ -160,11 +161,14 @@ export function generate(oc, { profile, cuts, thickness, radius, chamfer, counte
   const stl = part.blobSTL({ binary: true, tolerance: 0.02, angularTolerance: 0.15 })
   if (step.size < 100 || stl.size <= 84) throw Error('内核未能完成文件导出')
   // Keep the checked STEP and mesh usable even if HLR cannot project a face.
-  let svg = null
+  let svg = null,
+    dxf = null
+  const paths = []
   try {
-    svg = projectSheet(part, [min, max], profile.kind === 'rect', features, targets[0])
+    svg = projectSheet(part, [min, max], profile.kind === 'rect', features, targets[0], paths)
+    dxf = cadSheet(paths, [min, max], 'Drawing', 1).dxf
   } catch (error) {
     console.warn('三视图生成失败', error)
   }
-  return { step, stl, svg, metrics: { volume, size, redundant, operations: cuts.length, ...features } }
+  return { step, stl, svg, dxf, metrics: { volume, size, redundant, operations: cuts.length, ...features } }
 }

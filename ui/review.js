@@ -330,6 +330,10 @@ export function createReview({ read, checked, preview, commit, notify, history, 
   }
   async function send(text) {
     if (!text || chat.busy() || draft?.original || editing()) return
+    if (window.DrawingCAD && /轴承座|生成机械装配|法兰座/.test(text)) {
+      $('prompt').value = ''
+      return window.DrawingCAD.request(text)
+    }
     const base = status()
     try {
       const response = await chat.run({ text, ...base }, localReply)

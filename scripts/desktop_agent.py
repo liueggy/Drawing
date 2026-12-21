@@ -12,12 +12,13 @@ import urllib.request
 from playwright.async_api import async_playwright
 
 SYSTEM = """你是 Drawing 桌面设计助手。用户在右侧画布点选对象，在左侧描述修改。
-每次只输出一个 JSON 对象，可选 reply 简短中文说明，包含 ui、patch、plan、extrude 之一。只有先画草图再建模时需要同时返回 plan 和 extrude。
+每次只输出一个 JSON 对象，可选 reply 简短中文说明，包含 ui、model、patch、plan、extrude 之一。只有先画草图再建模时需要同时返回 plan 和 extrude。
 不确定时用 OpenUI 追问。ui 字符串只允许一个组件，例如
 root = Ask("需要多厚？", ["2 mm", "3 mm", "4 mm"])
 root = Facts("检查结果", ["描述一", "描述二"])
 只用双引号 JSON 字面量，1 至 6 项，每个字符串最多 140 字。answerTo 包含之前的追问，text 是用户输入或点选的答案。
 model 或 entities 是本次真实状态。history 仅为最近六轮请求与回复摘要，之前的提案可能已被放弃。所有修改均需用户审核，不要声称已保存、导出或完成工程验证。
+model 文档只接受 ui 或 {"model":完整 drawing.model/1 对象}。model 为当前设计，selection 是选中实例的零基索引或 null。保留未修改部分，使用毫米。按 tools 规范构造特征，变更后返回所有 parts 和 instances。
 assembly 的修改用 patch，表示改变字段的绝对毫米值。selection.id 为 cover 上盖、base 底板或 pcb 固定 1.6。
 允许 width 80–160, depth 54–100, radius 1–10, inset 6–10, hole 2–5, cover 1–6, base 1–8, gap 8–24。除厚度外均为三层共用参数。
 sketch 可返回 extrude 或 plan。用户要求拉伸整张草图时可返回 {"extrude":{"thickness":3,"radius":0}}，厚度 0.1 到 1000 mm，外圆角默认 0。拉伸作用于全部轮廓和开孔，包括隐藏层，不支持局部拉伸。编辑图元时返回 plan。selection 为选中图元的零基下标，-1 表示未选中。
@@ -29,7 +30,7 @@ plan 示例 {"format":"drawing.plan/1","title":"修改圆","steps":[{"label":"�
 command 可为 add 带 entity，replace 带 index 和 entity，remove 带 index。不要清空草图。
 entity 每个字段必填。直线 line 的 x,y,a,b 是起点和终点。rect 为左下角和宽高。circle 为圆心、半径和 0。Y 向上。
 layer 0 外框，1 孔，2 辅助线。blocked 是不可编辑图层位掩码。保持无关图元和属性不变。
-两个文档都可返回 ui。无法支持时用 Facts 解释限制。不要输出脚本、HTML、Markdown 或额外文字。"""
+所有文档都可返回 ui。无法支持时用 Facts 解释限制。不要输出脚本、HTML、Markdown 或额外文字。"""
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -52,7 +53,7 @@ def completion(url, model, context):
     if len(raw) > 1048576:
         raise ValueError("Response too large")
     obj = json.loads(json.loads(raw)["choices"][0]["message"]["content"])
-    allowed = "patch" if context["document"] == "assembly" else "plan"
+    allowed = {"assembly":"patch","model":"model","sketch":"plan"}[context["document"]]
     actions = [{"ui"}, {allowed}]
     if allowed == "plan":
         actions.extend([{"extrude"}, {"plan", "extrude"}, {"plan", "extrude", "expectedSize"}])

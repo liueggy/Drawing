@@ -37,6 +37,7 @@ export function createSolid({ snapshot, refresh, save, notify }) {
   function syncDownloads(revision) {
     const current = result?.revision === revision
     $('checkedSolid').hidden = !current
+    $('checked-dxf').hidden = !result?.dxf
     $('checked-svg').hidden = !result?.svg
     if (current) $('partDimensions').textContent = result.metrics.size.map(num).join(' × ') + ' mm'
   }
@@ -74,6 +75,7 @@ export function createSolid({ snapshot, refresh, save, notify }) {
     if (current.busy) warnings.push('请先应用或取消 Agent 预览。')
     if (changed) warnings.push('草图或参数已变更，下方文件仍对应上次结果。')
     if (result) {
+      $('solid-dxf').hidden = !result.dxf
       $('solid-svg').hidden = !result.svg
       const { metrics } = result
       $('solidMetrics').textContent = metrics.size.map(num).join(' × ') + ' mm'
@@ -127,7 +129,7 @@ export function createSolid({ snapshot, refresh, save, notify }) {
     launch({ sketch, revision, thickness, radius, ...controls.read() })
   }
   // Interactive extrusion and proposal checking share a single OCCT worker slot.
-  function launch({ sketch, revision, thickness, radius, staged, ...features }) {
+  function launch({ sketch, revision, thickness, radius, staged, progress, ...features }) {
     const loader = document.createElement('script')
     const task = { loader, revision, thickness, radius, staged, features }
     job = task
@@ -140,13 +142,19 @@ export function createSolid({ snapshot, refresh, save, notify }) {
       try {
         task.url = URL.createObjectURL(loader.kernel)
         delete loader.kernel
-        const packed = Uint8Array.fromBase64
-          ? Uint8Array.fromBase64(loader.packed)
-          : Uint8Array.from(atob(loader.packed), (c) => c.charCodeAt(0))
+        const packed = features.reflow
+          ? new Uint8Array()
+          : Uint8Array.fromBase64
+            ? Uint8Array.fromBase64(loader.packed)
+            : Uint8Array.from(atob(loader.packed), (c) => c.charCodeAt(0))
         delete loader.packed
         loader.remove()
         task.worker = new Worker(task.url, { type: 'module' })
-        task.worker.onmessage = (e) => finish(task, e.data)
+        task.worker.onmessage = ({ data }) => {
+          if (task !== job) return
+          if (data.progress) progress?.(data.progress)
+          else finish(task, data)
+        }
         task.worker.onerror = () =>
           finish(task, { error: '内核启动或计算失败，请检查浏览器的 WebAssembly 支持。' })
         task.worker.postMessage({ sketch, thickness, radius, packed, ...features }, [packed.buffer])
@@ -176,7 +184,7 @@ export function createSolid({ snapshot, refresh, save, notify }) {
   $('solidStop').onclick = () => {
     if (job) finish(job, { error: '已取消本次拉伸。' })
   }
-  for (const ext of ['step', 'stl', 'svg']) {
+  for (const ext of ['step', 'stl', 'svg', 'dxf']) {
     const download = () =>
       result?.[ext] && save(result[ext], ext === 'svg' ? '三视图.svg' : '草图实体.' + ext)
     $('solid-' + ext).onclick = download
@@ -243,9 +251,9 @@ export function createSolid({ snapshot, refresh, save, notify }) {
         back.textContent = '查看'
         back.onclick = () => {
           $('dialog').close()
-          $('sketchTab').click()
+          $(job?.features.model ? 'modelTab' : 'sketchTab').click()
         }
-        row.append('方案实体校验 · 计算中', back)
+        row.append(job.features.model ? '零件与装配 · 计算中' : '方案实体校验 · 计算中', back)
         parent.append(row)
         return true
       }

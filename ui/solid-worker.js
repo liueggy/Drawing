@@ -1,3 +1,5 @@
+import { buildModel, projections } from './model-core.mjs'
+import { cadSheet } from './cad-sheet.mjs'
 import init from 'replicad-opencascadejs'
 import { generate, inputs } from './solid-core.mjs'
 
@@ -20,6 +22,34 @@ function kernel(packed) {
 }
 self.onmessage = async ({ data }) => {
   try {
+    if (data.model) {
+      const report = (tool, detail, part) => self.postMessage({ progress: { tool, detail, part } })
+      if (data.reflow) {
+        report('dxf', 'DXF · mm')
+        const { paths, bounds } = data.reflow
+        self.postMessage(
+          cadSheet(paths, bounds, data.model.title, data.model.instances.length, data.template),
+        )
+        return
+      }
+      report('kernel', 'Open CASCADE')
+      const oc = await kernel(data.packed)
+      const { solid, bounds, ...out } = buildModel(oc, data.model, report)
+      try {
+        const paths = projections(solid, report)
+        if (paths.reduce((n, p) => n + p[0].length + p[1].length, 0) < 1500000) out.reflow = { paths, bounds }
+        report('dxf', 'DXF · mm')
+        Object.assign(
+          out,
+          cadSheet(paths, bounds, data.model.title, data.model.instances.length, data.template),
+        )
+      } catch (e) {
+        if (data.template) throw e
+        out.warning = e.message || '无法生成三视图'
+      }
+      self.postMessage(out)
+      return
+    }
     const params = inputs(data.sketch, data.thickness, data.radius, data)
     const oc = await kernel(data.packed)
     self.postMessage(generate(oc, params))
