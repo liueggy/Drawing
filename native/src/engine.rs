@@ -16,6 +16,8 @@ pub fn home() -> PathBuf {
         .to_owned()
 }
 pub fn log(event: &'static str, ms: u128) {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(|err| err.into_inner());
     let dir = home();
     let _ = fs::create_dir_all(&dir);
     let file = dir.join("drawing.log");
@@ -58,7 +60,7 @@ pub fn json_file(path: &Path, max: u64) -> Result<Value> {
 }
 pub struct Doc {
     pub dir: PathBuf,
-    _work: Option<TempDir>,
+    pub(crate) work: Option<std::sync::Arc<TempDir>>,
     pub project: Value,
     pub info: Value,
     pub view: Value,
@@ -72,7 +74,7 @@ impl Doc {
         let scene = Scene::new(&dir, &project["model"], &info)?;
         Ok(Self {
             dir,
-            _work: work,
+            work: work.map(std::sync::Arc::new),
             project,
             info,
             view,
@@ -164,11 +166,13 @@ impl Job {
             .stderr(Stdio::null())
             .spawn()
             .map_err(|_| "无法启动 CAD 进程，请检查安装文件")?;
+        if request["batchPart"] != true {
+            log("job.start", 0);
+        }
         let mut pipe = child.stdin.take().unwrap();
         std::thread::spawn(move || {
             let _ = pipe.write_all(request.to_string().as_bytes());
         });
-        log("job.start", 0);
         Ok(Self {
             child,
             work: Some(work),
@@ -180,6 +184,16 @@ impl Job {
         fs::read_to_string(self.work.as_ref().unwrap().path().join("stage")).unwrap_or_default()
     }
     pub fn poll(&mut self) -> Option<Result<Outcome>> {
+        self.poll_files().map(|result| {
+            let work = result?;
+            let dir = work.path().to_owned();
+            if dir.join("card.json").exists() {
+                return json_file(&dir.join("card.json"), 16384).map(Outcome::Card);
+            }
+            Doc::load(dir, Some(work)).map(Outcome::Built)
+        })
+    }
+    pub fn poll_files(&mut self) -> Option<Result<TempDir>> {
         if self.start.elapsed().as_secs() > 150 {
             return Some(Err("任务超时，已保留上一个版本".into()));
         }
@@ -193,10 +207,7 @@ impl Job {
                     return Some(Err(fs::read_to_string(dir.join("error"))
                         .unwrap_or_else(|_| "工作进程异常退出".into())));
                 }
-                if dir.join("card.json").exists() {
-                    return Some(json_file(&dir.join("card.json"), 16384).map(Outcome::Card));
-                }
-                Some(Doc::load(dir, Some(work)).map(Outcome::Built))
+                Some(Ok(work))
             }
         }
     }

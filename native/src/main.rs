@@ -1,4 +1,5 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+mod batch;
 mod controls;
 mod engine;
 mod view;
@@ -131,6 +132,7 @@ struct Agent {
 enum Pick {
     Open,
     Export,
+    Batch,
     Frame,
     Image,
 }
@@ -140,6 +142,7 @@ struct Studio {
     accepted: Doc,
     draft: Option<Doc>,
     job: Option<Job>,
+    batch: Option<batch::Batch>,
     selected: Option<usize>,
     cam: Camera,
     paper: Camera,
@@ -174,6 +177,7 @@ impl Studio {
             accepted,
             draft: None,
             job: None,
+            batch: None,
             selected: None,
             cam: Camera::default(),
             paper: Camera::default(),
@@ -267,6 +271,20 @@ impl Studio {
         self.paper = Camera::default();
     }
     fn tick(&mut self, ctx: &Context) {
+        if let Some(batch) = self.batch.as_mut() {
+            ctx.request_repaint_after(Duration::from_millis(80));
+            if let Some(result) = batch.poll(self.job.is_some()) {
+                let title = batch.title.clone();
+                self.batch = None;
+                self.say(
+                    false,
+                    match result {
+                        Ok(dest) => format!("《{title}》已导出整套图纸\n{}", dest.display()),
+                        Err(e) => format!("《{title}》{e}"),
+                    },
+                );
+            }
+        }
         if let Some(j) = self.job.as_mut() {
             ctx.request_repaint_after(Duration::from_millis(60));
             let Some(out) = j.poll() else { return };
@@ -347,6 +365,12 @@ impl Studio {
                         ui.add_enabled_ui(self.job.is_none() && self.draft.is_none(), |ui| {
                             if primary(ui, format!("{}  导出", icon::EXPORT)) {
                                 self.open(Pick::Export)
+                            }
+                            if self.batch.is_none()
+                                && self.accepted.scene.instances.len() > 1
+                                && btn(ui, format!("{}  整套出图", icon::FILES), false)
+                            {
+                                self.open(Pick::Batch)
                             }
                         });
                         ui.add_enabled_ui(self.job.is_none(), |ui| {
@@ -452,6 +476,16 @@ impl Studio {
                                 self.submit(text, self.agent.enabled)
                             }
                         });
+                    if let Some(batch) = &self.batch {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.colored_label(BLUE, batch.label())
+                                .on_hover_text(&batch.title);
+                            if ui.button(icon::X).on_hover_text("取消整套出图").clicked() {
+                                batch.cancel();
+                            }
+                        });
+                    }
                     if let Some(job) = &self.job {
                         let stage = job.stage();
                         let label = match stage.as_str() {
@@ -820,6 +854,7 @@ impl eframe::App for Studio {
     }
     fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
         self.job = None;
+        self.batch = None;
         if let Some(gl) = gl {
             self.gpu.lock().unwrap().destroy(gl)
         }

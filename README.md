@@ -1,10 +1,10 @@
-# Drawing 图灵 · 0.13.0 Native
+# Drawing 图灵 · 0.13.1 Native
 
 面向桌面端的人机协作设计工作台。左侧与 Agent 对话、看差异、做决定，右侧查看模型与图纸。建议窗口至少为 1024 × 720。应用保留桌面并排布局，推荐 1440 × 900。
 
 ## 0.13 原生桌面预览版
 
-[安装、试用和构建指南](native/README.md) · Rust + egui + OpenGL。建模和工程图生成复用现有 Replicad / Open CASCADE，通过随包提供的独立 Node.js 进程执行。这个版本优先支持三维建模、装配审核和 DXF 出图。安装包不含 Electron 或 WebView，两个版本可以并存。
+[安装、试用和构建指南](native/README.md) · Rust + egui + OpenGL。建模和工程图生成复用现有 Replicad / Open CASCADE，通过随包提供的独立 Node.js 进程执行。这个版本支持三维建模、装配审核，以及后台输出含 BOM 和独立零件图的整套 ZIP。安装包不含 Electron 或 WebView，两个版本可以并存。
 
 ## 0.12 独立桌面安装版（保留用于回归）
 

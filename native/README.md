@@ -1,12 +1,12 @@
-# Drawing 图灵 Native 0.13.0
+# Drawing 图灵 Native 0.13.1
 
-原生桌面预览版。主程序用 Rust、egui、Phosphor 和 OpenGL。安装包包含独立的 Node.js 24.24.0 和 Replicad / Open CASCADE WASM 工作进程，不含 Electron、Chromium 或 WebView。一次执行一个建模任务，期间可查看当前结果、旋转、切换图纸、编写下一条要求或停止任务。新模型完成后一次性换入。运动和分解仅供观察，不做工程仿真。
+原生桌面预览版。主程序用 Rust、egui、Phosphor 和 OpenGL。安装包包含独立的 Node.js 24.24.0 和 Replicad / Open CASCADE WASM 工作进程，不含 Electron、Chromium 或 WebView。支持一个前台建模任务和一个后台整套出图任务，期间可查看当前结果、旋转、切换图纸、编写下一条要求或停止任务。新模型完成后一次性换入。运动和分解仅供观察，不做工程仿真。
 
 ## 安装
 
 - Windows 10/11 x64 双击 Setup 安装到当前用户目录。安装包未签名，系统可能提示未知发布者。需要支持 OpenGL 3.1 或更新版本的显卡驱动。
-- Debian 13、Ubuntu 24.04 等 x86-64 环境需 glibc 2.39 或更新版本、X11 或 XWayland、桌面 OpenGL。用 sudo apt install ./drawing-native_0.13.0_amd64.deb 安装，从应用菜单打开 Drawing Native。
-- 与 0.12 独立安装。首次打开显示双导杆平口钳。可用「打开」导入 drawing.model/1 JSON 或 .drawingcad 项目。导入后生成待审核草案。0.12 的自由草图编辑、整套批量零件图和 PDF 打印暂未迁移。
+- Debian 13、Ubuntu 24.04 等 x86-64 环境需 glibc 2.39 或更新版本、X11 或 XWayland、桌面 OpenGL。用 sudo apt install ./drawing-native_0.13.1_amd64.deb 安装，从应用菜单打开 Drawing Native。
+- 与 0.12 独立安装。首次打开显示双导杆平口钳。可用「打开」导入 drawing.model/1 JSON 或 .drawingcad 项目。导入后生成待审核草案。0.12 的自由草图编辑和 PDF 打印暂未迁移。
 
 ## 试一次从装配到图纸
 
@@ -18,6 +18,15 @@
 
     安装板 120×80×8，孔距 96×56，孔径 6.5，圆角 5
     圆法兰 外径100 内径38 厚12 分度圆76 均布6孔 孔径8
+
+## 整套出图
+
+打开平口钳示例或采纳多件装配后，点右上角「整套出图」选择保存目录。导出固定使用点击时的版本。后台会逐个处理零件，前台仍可查看和修改模型。当前单件可能与前台任务同时运行，前台任务结束后才启动下一个单件。内存紧张时可通过左侧出图进度旁的 × 取消批处理。
+
+- Drawing-xxxxxx.zip 中的 assembly.step、assembly.stl、drawing.dxf、drawing.svg 是总装文件，model.drawingcad 可重新打开，inspection.json 记录检查结果。BOM.csv 含零件编号、名称、数量和单件体积。
+- parts 目录按已使用的零件编号去重。每种零件有可重开的项目、STEP、STL、DXF、SVG 和含数量的检查报告。单件按自身坐标系出图，保留总装图框和制图设置。总装外形目标只用于总装验收。
+- 写出时逐件比对编号、体积和检查状态。全部成功后才会出现最终 ZIP。若某个单件因图框比例过大而失败，可在微调面板选择自动比例后重新生成和采纳。正常取消和失败会清理临时文件。
+- 开发者可用 python3 scripts/verify_cad.py 文件名.zip 独立回读整套 STEP 和 DXF，检查实体数量、体积、尺寸与标注。
 
 ## Agent 和数据
 

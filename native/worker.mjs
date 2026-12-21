@@ -60,7 +60,7 @@ async function run() {
   let input = ''
   process.stdin.setEncoding('utf8')
   for await (const chunk of process.stdin) input += chunk
-  const { project, text, selection, config, image, answerTo, measured } = JSON.parse(input)
+  const { project, text, selection, config, image, answerTo, measured, batchPart } = JSON.parse(input)
   input = ''
   let { model, template = null } = project
   let reply = ''
@@ -111,7 +111,7 @@ async function run() {
     report,
   )
   if (placed) model.instances = placed
-  const preview = []
+  const preview = batchPart ? null : []
   const paths = projections(solid, report)
   report('dxf')
   const { sheet, dxf, dimensions, note, scale, viewBox } = cadSheet(
@@ -126,7 +126,7 @@ async function run() {
     preview,
   )
   const save = async (name, blob) => writeFileSync(name, new Uint8Array(await blob.arrayBuffer()))
-  for (const [i, p] of bom.entries()) await save('part' + i + '.stl', p.mesh)
+  if (!batchPart) for (const [i, p] of bom.entries()) await save('part' + i + '.stl', p.mesh)
   for (const [key, blob] of Object.entries({ step, stl, dxf, svg: sheet })) await save('model.' + key, blob)
   if (holes.length) writeFileSync('model.holes.csv', holeCSV(holes))
   const summary = {
@@ -144,7 +144,7 @@ async function run() {
   writeFileSync('model.report.json', JSON.stringify(summary, null, 2))
   writeFileSync('model.json', JSON.stringify(model, null, 2))
   writeFileSync('model.drawingcad', JSON.stringify({ format: 'drawing.project/1', model, template }))
-  writeFileSync('view.json', JSON.stringify({ preview, viewBox, reply }))
+  if (!batchPart) writeFileSync('view.json', JSON.stringify({ preview, viewBox, reply }))
 }
 run().catch((e) => {
   writeFileSync('error', String(e.message || '建模失败').slice(0, 240))

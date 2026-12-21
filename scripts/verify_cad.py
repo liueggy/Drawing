@@ -32,7 +32,12 @@ def verify(folder):
             readback('assembly.step', 'drawing.dxf', summary)
             if 'BOM.csv' in package.namelist() and sum(x['count'] for x in summary['bom']) > 1:
                 assert len(summary['bom']) <= 16
-                for i, part in enumerate(summary['bom'], 1):
+                # The native exporter omits unused library definitions.
+                # Older bundles may still include drawings for those parts.
+                parts = summary['bom']
+                if 'model.drawingcad' in package.namelist():
+                    parts = [part for part in parts if part['count'] > 0]
+                for i, part in enumerate(parts, 1):
                     prefix = f"parts/{i:02}-{part['id']}/"
                     print(prefix)
                     record = json.loads(member(prefix+'inspection.json'))

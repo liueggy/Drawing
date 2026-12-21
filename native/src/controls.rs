@@ -165,7 +165,7 @@ impl Studio {
             return;
         }
         self.pick = kind;
-        if matches!(kind, Pick::Export) {
+        if matches!(kind, Pick::Export | Pick::Batch) {
             self.file.pick_directory()
         } else {
             self.file.pick_file()
@@ -195,6 +195,12 @@ impl Studio {
                 }
                 self.agent.image =
                     Some(format!("data:image/jpeg;base64,{}", STANDARD.encode(bytes)));
+            }
+            Pick::Batch => {
+                if self.draft.is_some() || self.batch.is_some() {
+                    return Err("请先完成审核或等待上一套图纸导出".into());
+                }
+                self.batch = Some(batch::Batch::start(&self.accepted, &path)?);
             }
             Pick::Export => {
                 if self.draft.is_some() {
