@@ -4,6 +4,22 @@
 
 完整版的 DrawingCAD.run 接受 drawing.model/1 参数。对话中 document 为 model 时请返回完整的 model、单个 action 或 OpenUI 的 ui。选中实例的下标从零开始，未选中时为 null。详见 [建模接口和示例](MODEL.md)。
 
+## 约束与标注
+
+在完整模型的 mates 数组中声明初始位置关系，或使用 mates 动作替换整个列表。实例编号从 0 开始。base 为基准，target 为跟随件。沿 axis 指定的世界方向，跟随件的 to 坐标等于基准件的 from 坐标加 gap 毫米。锚点可用 min、center、max、origin。模型导入及编辑时重新求解。删除或重排实例时必须同步更新引用。
+
+以下示例在双层支架上将上板相对支柱的垂直间距改为 2 mm，保留其他关系。
+
+```js
+const { model } = DrawingCAD.inspect()
+const mates = model.mates.map(m => m.target === 5 && m.axis === 'Z' ? {...m, gap: 2} : m)
+const result = await DrawingCAD.action({ type: 'mates', mates })
+console.table(result.relations)
+console.table(result.dimensions)
+```
+
+relations 包含实际偏移 actual。dimensions 中 overall 记录外形，hole-span 记录孔距及孔号 pair，mm 为尺寸值，text 为按精度输出的标注文字。约束求解失败时应检查错误信息、索引与基准，避免自动清空约束。由用户确认是否保留方案。
+
 ## 受限工具和视觉模型
 
 - model 文档支持返回 {"action":{"type":"part","index":0}}、{"action":{"type":"edit","part":"Guide","feature":0,"values":{"radius":4.9}}} 或 {"action":{"type":"motion","motion":完整轨迹对象}}。edit 只允许修改已有数值与同长度数值数组。运动结构见 examples/vise.json。宿主可直接调用 DrawingCAD.action 和 DrawingCAD.scan。

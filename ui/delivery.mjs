@@ -20,6 +20,8 @@ export async function pack(result) {
         size,
         scale,
         assessment,
+        relations: result.relations,
+        dimensions: result.dimensions,
         checks,
         bom: bom.map(({ mesh, ...row }) => row),
         motion: sweep

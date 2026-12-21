@@ -107,8 +107,15 @@ def check(page, full):
     assert state()['model'] == baseline['model'] and not state()['pending']
     q('#sketchTab').click()
     ring=q('#sketch circle[data-idx="1"]').first
-    rect=ring.bounding_box()
-    page.mouse.click(rect['x']+rect['width']/2,rect['y'])
+    # Wait for both entry translations and the SVG fit before measuring the
+    # top of the ring. The circle is stroke-only in a Y-flipped group.
+    expect(ring).to_be_visible()
+    page.wait_for_function('''() => ['main','#canvas'].every(selector =>
+      !document.querySelector(selector).getAnimations().some(a => a.playState === 'running'))''')
+    rect = ring.bounding_box()
+    x, y = rect['x']+rect['width']/2, rect['y']
+    assert ring.evaluate('(el,[x,y])=>document.elementFromPoint(x,y)===el', [x,y])
+    page.mouse.click(x, y)
     expect(q('#selectedEntity')).to_have_text('圆 02')
     old = js('DrawingAgent.inspect()')
     send('移动', '#sketchPrompt')

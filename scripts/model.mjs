@@ -12,13 +12,10 @@ async function run() {
     throw Error('输入文件过大')
   const model = JSON.parse(await readFile(file, 'utf8'))
   const report = (tool, detail) => console.error(JSON.stringify({ tool, detail }))
-  const { solid, bounds, size, bom, step, stl, checks, assessment, holes, sweep } = buildModel(
-    await init({ print: () => {} }),
-    model,
-    report,
-    { sweep: true },
-  )
-  const { dxf, sheet, scale } = cadSheet(
+  const { solid, bounds, size, bom, step, stl, checks, assessment, holes, sweep, placed, relations } =
+    buildModel(await init({ print: () => {} }), model, report, { sweep: true })
+  if (placed) model.instances = placed
+  const { dxf, sheet, scale, dimensions } = cadSheet(
     projections(solid, report),
     bounds,
     model.title,
@@ -30,6 +27,8 @@ async function run() {
   const summary = {
     size,
     scale,
+    relations,
+    dimensions,
     checks,
     assessment,
     holes,

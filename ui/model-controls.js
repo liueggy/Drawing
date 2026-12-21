@@ -1,3 +1,4 @@
+import { validateMates } from './mates.mjs'
 import { rules, scales } from './rules.mjs'
 import { validateMotion } from './motion-plan.mjs'
 const $ = (id) => document.getElementById(id)
@@ -40,6 +41,7 @@ export function configure(kind, source, selection, apply) {
   $('settingsTitle').textContent = {
     spec: '验收与制图规范',
     tune: '微调模型 · mm',
+    mates: '装配约束 · 初始位置',
     motion: '刚体运动 · 世界坐标',
   }[kind]
   $('paramSubmit').textContent = kind === 'motion' ? '预览轨迹' : '预览修改'
@@ -123,6 +125,16 @@ export function configure(kind, source, selection, apply) {
       +s.iso,
       'sheetIso',
     )
+    const pitch = select(
+      switches,
+      '孔距标注',
+      [
+        [1, '自动'],
+        [0, '关闭'],
+      ],
+      +s.pitch,
+      'sheetPitch',
+    )
     box.append(element('small', '目标是整个模型的外形尺寸。留空的方向不做验收。'))
     submit = () => {
       model.spec = rules({
@@ -132,8 +144,121 @@ export function configure(kind, source, selection, apply) {
         digits: +digits.value,
         hidden: !!+hidden.value,
         iso: !!+iso.value,
+        pitch: !!+pitch.value,
       })
     }
+  } else if (kind === 'mates') {
+    const mates = model.mates || []
+    const label = (i) => '#' + (i + 1) + ' ' + model.parts.find((p) => p.id === model.instances[i].part).name
+    const sides = [
+      ['min', '最小端'],
+      ['center', '中心'],
+      ['max', '最大端'],
+      ['origin', '原点'],
+    ]
+    const sideName = Object.fromEntries(sides)
+    const choice = select(
+      group(),
+      '关系',
+      [
+        [-1, '＋ 新建约束'],
+        ...mates.map((m, i) => [
+          i,
+          label(m.base) +
+            ' ' +
+            sideName[m.from] +
+            ' → ' +
+            label(m.target) +
+            ' ' +
+            sideName[m.to] +
+            ' · ' +
+            m.axis +
+            ' ' +
+            m.gap +
+            ' mm',
+        ]),
+      ],
+      mates.findIndex((m) => m.target === selection),
+      'mateChoice',
+    )
+    const area = element('div')
+    box.append(area)
+    const render = () => {
+      area.replaceChildren()
+      const idx = +choice.value
+      const m = mates[idx] || {
+        base: selection === 0 ? 1 : 0,
+        target: selection ?? 1,
+        axis: 'Z',
+        from: 'max',
+        to: 'min',
+        gap: 0,
+      }
+      let row = group(area)
+      const base = select(row, '基准件', instances, m.base, 'mateBase')
+      const from = select(row, '基准位置', sides, m.from, 'mateFrom')
+      row = group(area)
+      const target = select(row, '跟随件', instances, m.target, 'mateTarget')
+      const to = select(row, '跟随位置', sides, m.to, 'mateTo')
+      row = group(area)
+      const axis = select(
+        row,
+        '世界方向',
+        [...'XYZ'].map((a) => [a, a]),
+        m.axis,
+        'mateAxis',
+      )
+      const gap = num(row, '偏移 mm', m.gap, 'mateGap')
+      const hint = element('small')
+      const explain = () => {
+        hint.textContent =
+          label(+target.value) +
+          ' 的 ' +
+          axis.value +
+          ' 向' +
+          sideName[to.value] +
+          '对齐 ' +
+          label(+base.value) +
+          ' 的' +
+          sideName[from.value] +
+          '，偏移 ' +
+          gap.value +
+          ' mm。端点和中心按外包尺寸计算，不改变运动轨迹。'
+      }
+      for (const el of [target, base, to, from, axis, gap]) el.oninput = explain
+      explain()
+      area.append(hint)
+      const remove =
+        idx >= 0
+          ? select(
+              group(area),
+              '操作',
+              [
+                [0, '更新约束'],
+                [1, '删除约束并保留当前位置'],
+              ],
+              0,
+              'mateRemove',
+            )
+          : null
+      submit = () => {
+        const next = mates.slice()
+        const item = {
+          base: +base.value,
+          target: +target.value,
+          axis: axis.value,
+          from: from.value,
+          to: to.value,
+          gap: gap.valueAsNumber,
+        }
+        if (remove?.value === '1') next.splice(idx, 1)
+        else if (idx >= 0) next[idx] = item
+        else next.push(item)
+        model.mates = validateMates(next, instances.length)
+      }
+    }
+    choice.onchange = render
+    render()
   } else if (kind === 'motion') {
     const row = group()
     const moving = select(
@@ -217,6 +342,9 @@ export function configure(kind, source, selection, apply) {
           changes = []
         if (!f) {
           const at = vec(params, '位置', instance.at ?? [0, 0, 0], 'instanceAt')
+          const driven = model.mates?.filter((m) => m.target === +index.value) ?? []
+          for (const m of driven) $('instanceAt' + 'XYZ'.indexOf(m.axis)).disabled = true
+          if (driven.length) params.append(element('small', '锁定的坐标由装配约束决定，请在「约束」中调整。'))
           const row = group(params)
           const axis = select(
             row,
@@ -277,6 +405,18 @@ export function differences(base, next) {
   if (!base) return ''
   const changes = []
   if (JSON.stringify(base.spec) !== JSON.stringify(next.spec)) changes.push('验收与制图规范')
+  const before = base.mates ?? [],
+    after = next.mates ?? []
+  if (before.length !== after.length) changes.push('装配约束 ' + before.length + ' → ' + after.length + ' 条')
+  else
+    after.forEach((m, i) => {
+      const p = before[i]
+      const describe = (a) =>
+        '#' + (a.base + 1) + ' ' + a.from + ' → #' + (a.target + 1) + ' ' + a.to + ' ' + a.axis
+      if (describe(p) !== describe(m))
+        changes.push('约束 ' + (i + 1) + ' 改为 ' + describe(m) + ' ' + m.gap + ' mm')
+      else if (p.gap !== m.gap) changes.push('约束 ' + (i + 1) + ' 偏移 ' + p.gap + ' → ' + m.gap + ' mm')
+    })
   if (JSON.stringify(base.motion) !== JSON.stringify(next.motion)) changes.push('运动轨迹')
   if (JSON.stringify(base.instances) !== JSON.stringify(next.instances)) changes.push('装配位置或实例')
   for (const p of next.parts) {

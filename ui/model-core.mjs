@@ -1,3 +1,4 @@
+import { solveMates, validateMates } from './mates.mjs'
 import { openings } from './holes.mjs'
 import {
   setOC,
@@ -190,8 +191,9 @@ export function sampleMotion(shapes, motion, report = () => {}) {
 }
 export function buildModel(oc, model, report = () => {}, options = {}) {
   setOC(oc)
-  fields(model, 'format title parts instances motion spec')
-  const { parts, instances, title } = model
+  fields(model, 'format title parts instances motion spec mates')
+  const { parts, title } = model
+  let { instances } = model
   ok(
     model.format === 'drawing.model/1' &&
       label(title) &&
@@ -204,6 +206,7 @@ export function buildModel(oc, model, report = () => {}, options = {}) {
     '需要 drawing.model/1、标题、1–16 个零件及 1–48 个实例',
   )
   rules(model.spec)
+  if (model.mates !== undefined) validateMates(model.mates, instances.length)
   if (model.motion !== undefined) validateMotion(model.motion, instances.length)
   for (const item of instances) {
     fields(item, 'part at angle axis explode')
@@ -287,13 +290,27 @@ export function buildModel(oc, model, report = () => {}, options = {}) {
     const mesh = hit?.mesh ?? shape.blobSTL({ binary: true, tolerance: 0.03, angularTolerance: 0.16 })
     if (cache.at(-1)?.id === p.id) cache.at(-1).mesh = mesh
     library.set(p.id, { shape, volume, mesh, color: p.color })
-    report('mesh', p.name, { id: p.id, mesh, color: p.color })
+    if (!model.mates?.length) report('mesh', p.name, { id: p.id, mesh, color: p.color })
+  }
+  const oriented = instances.map((item) => {
+    ok(library.has(item.part), '实例没有对应的零件定义')
+    return place(library.get(item.part).shape.clone(), { angle: item.angle, axis: item.axis })
+  })
+  let solution
+  if (model.mates?.length) {
+    report('solve', model.mates.length + ' 条约束')
+    solution = solveMates(
+      instances,
+      model.mates,
+      oriented.map((s) => s.boundingBox.bounds),
+    )
+    instances = solution.placed
+    // Wait for solved coordinates before emitting preview meshes.
+    for (const { name, id, color } of parts)
+      report('mesh', name, { id, color, mesh: library.get(id).mesh, placed: instances })
   }
   report('assemble', instances.length + ' 件')
-  const shapes = instances.map((item) => {
-    ok(library.has(item.part), '实例没有对应的零件定义')
-    return place(library.get(item.part).shape.clone(), item)
-  })
+  const shapes = oriented.map((shape, i) => place(shape, { at: instances[i].at }))
   ok(new Set(instances.map((i) => i.part)).size === library.size, '存在未放置的零件')
   if (options.motionOnly) return { sweep: sampleMotion(shapes, model.motion, report) }
   const checks = interference(shapes, report)
@@ -319,6 +336,7 @@ export function buildModel(oc, model, report = () => {}, options = {}) {
   const holes = instances.length === 1 ? openings(solid, bounds) : []
   return {
     solid,
+    ...solution,
     bounds,
     size,
     bom,

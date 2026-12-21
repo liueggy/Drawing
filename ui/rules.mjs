@@ -6,6 +6,7 @@ export const defaults = {
   digits: 3,
   hidden: true,
   iso: true,
+  pitch: true,
 }
 export function rules(data = {}) {
   const s = { ...defaults, ...data }
@@ -23,6 +24,7 @@ export function rules(data = {}) {
     ![0, ...scales].includes(s.scale) ||
     ![0, 1, 2, 3].includes(s.digits) ||
     typeof s.hidden !== 'boolean' ||
+    typeof s.pitch !== 'boolean' ||
     typeof s.iso !== 'boolean'
   )
     throw Error('请检查外形目标、验收偏差、精度与图纸比例。')

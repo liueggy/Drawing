@@ -1,4 +1,5 @@
 import { pack } from './delivery.mjs'
+import stand from '../examples/stand.json'
 import vise from '../examples/vise.json'
 import nozzle from '../examples/nozzle.json'
 import { applyAction, protectRules } from './cad-actions.mjs'
@@ -32,12 +33,15 @@ const tools = {
   ],
   features:
     'op add|cut|intersect with shape, optional axis angle then at. box size [w,d,h] radius optional, cylinder radius height (both centered XY from z=0), sphere radius centered at origin, slot length width height along X, loft sections [{center:[x,y,z],radius:r} or {center:[x,y,z],size:[w,d]}] in increasing Z with optional ruled boolean, extrude points [[x,y],...] height, revolve points [[radius,z],...] around Z. Do not duplicate closing point. Optional pattern {grid:[nx,ny],pitch:[dx,dy]} or {count,radius} centers around at. Edge finish {op:fillet|chamfer,z,size} all edges on XY plane z. One connected solid per part.',
-  actions: ['part(index)', 'edit(part,feature,values)', 'motion(motion)'],
+  actions: ['part(index)', 'edit(part,feature,values)', 'motion(motion)', 'mates(mates)'],
+  mates:
+    'Optional list of up to 144 {base:0,target:1,axis:"Z",from:"max",to:"min",gap:0}. Zero-based instance ids. Target anchor = base anchor + signed gap in mm along world X/Y/Z. Anchors min|center|max of rotated bounds or origin. Assembly rest position only. Keep one fixed base per axis. mates action replaces entire list.',
   motion:
     'Optional {samples:2..61,tracks:[{index:zero-based instance,axis:X|Y|Z,angle:degrees,pivot:[x,y,z],travel:[dx,dy,dz]}]}. One track per moving instance, rotation about world pivot before translation.',
   limits: '16 parts, 48 instances, 48 features per part, 160 operations total, mm',
 }
 const labels = {
+  solve: '求解装配约束',
   reuse: '复用实体',
   loft: '截面放样',
   slot: '腰形槽',
@@ -59,6 +63,15 @@ const labels = {
   assemble: '定位装配',
 }
 function local({ text, model, selection }) {
+  const height = text.match(/支柱(?:高度|高)?(?:改为|设为|改成)?\s*(\d+(?:\.\d+)?)/)
+  if (height && (model?.title === stand.title || /双层支架|仪器支架/.test(text))) {
+    const base = model?.title === stand.title ? model : stand
+    if (+height[1] > 100) throw Error('示例支柱的通孔长度限高 100 mm。')
+    return {
+      model: applyAction(base, { type: 'edit', part: 'Post', feature: 0, values: { height: +height[1] } }),
+    }
+  }
+  if (/双层支架|仪器支架/.test(text)) return { model: stand }
   if (/平口钳|台钳/.test(text)) return { model: vise }
   if (/变径接头|放样接头/.test(text)) return { model: nozzle }
   const plan = structuredClone(model || example)
@@ -75,8 +88,7 @@ function local({ text, model, selection }) {
     }
   }
   if (/单独|单件/.test(text) && selection !== null) {
-    const p = plan.parts.find((p) => p.id === plan.instances[selection].part)
-    return { model: { ...plan, title: p.name, parts: [p], instances: [{ part: p.id }] } }
+    return { action: { type: 'part', index: selection } }
   }
   if (ring || diameter) {
     const feature = housing?.features.find(
@@ -155,10 +167,13 @@ export function createDesk({ solid, save }) {
     $('acceptModel').disabled = !!result?.assessment?.some((item) => !item.ok)
     $('cadSingle').hidden = selection === null || isSheet || working || !result
     $('cadPlayback').hidden = isSheet || working || !result
+    $('cadMates').hidden = isSheet || working || !(result?.model.instances.length > 1)
     $('cadTune').hidden = isSheet || working || !result
     $('cadHoles').hidden = !isSheet || !result?.holes?.length
     $('cadRules').disabled = locked || !result
     for (const id of [
+      'sampleStand',
+      'cadMates',
       'sampleLoft',
       'sampleVise',
       'cadSingle',
@@ -172,6 +187,10 @@ export function createDesk({ solid, save }) {
       'hideMotion',
     ])
       $(id).disabled = locked
+    $('modelPrompt').placeholder =
+      result?.model.title === stand.title
+        ? '例如 支柱高度改为 46 mm'
+        : '描述零件或修改，例如「安装孔改为 10 mm」'
     $('sampleHoles').hidden = !result?.model.parts.some((p) => p.id === 'Housing')
     photos.sync()
     $('modelSave').disabled = locked || !result
@@ -269,6 +288,23 @@ export function createDesk({ solid, save }) {
           (ok ? '符合' : '超差')
         audit.append(line)
       }
+      if (result.relations?.length) {
+        const line = document.createElement('div')
+        const moved = result.model.instances.flatMap((inst, i) => {
+          const before = previous?.model.instances[i]
+          if (!pending || !before || before.part !== inst.part) return []
+          return inst.at.flatMap((n, k) =>
+            Math.abs(n - (before.at?.[k] ?? 0)) > 1e-6
+              ? ['#' + (i + 1) + ' ' + 'XYZ'[k] + ' ' + (before.at?.[k] ?? 0) + ' → ' + n]
+              : [],
+          )
+        })
+        line.textContent =
+          result.relations.length +
+          ' 条装配约束已满足' +
+          (moved.length ? ' · ' + moved.slice(0, 3).join('，') + ' mm' + (moved.length > 3 ? ' 等' : '') : '')
+        audit.append(line)
+      }
       audit.hidden = !audit.children.length
     }
     if (!result) return
@@ -336,6 +372,8 @@ export function createDesk({ solid, save }) {
       pending,
       error: lastError || result?.warning || null,
       assessment: structuredClone(result?.assessment || []),
+      relations: structuredClone(result?.relations || []),
+      dimensions: structuredClone(result?.dimensions || []),
       openings: structuredClone(result?.holes || []),
       motionReport: result?.sweep
         ? structuredClone({
@@ -359,7 +397,7 @@ export function createDesk({ solid, save }) {
     $('cadLoading').querySelector('strong').textContent = $('cadTool').textContent
     $('cadWorking').dataset.phase = tool
     if (part && !desk.hidden && !checking) {
-      scene(plan.instances)
+      scene(part.placed || plan.instances)
       viewer?.add(part).catch(fail)
       $('cadLoading').hidden = !!viewer
     }
@@ -376,12 +414,14 @@ export function createDesk({ solid, save }) {
     if (model.motion !== undefined) validateMotion(model.motion, model.instances?.length || 0)
     const sameGeometry =
       result &&
-      ['title', 'parts', 'instances', 'format'].every(
+      ['title', 'parts', 'instances', 'mates', 'format'].every(
         (k) => JSON.stringify(result.model[k]) === JSON.stringify(model[k]),
       )
     const reflow =
       sameGeometry &&
-      Object.keys(model).every((k) => ['title', 'parts', 'instances', 'motion', 'spec', 'format'].includes(k))
+      Object.keys(model).every((k) =>
+        ['title', 'parts', 'instances', 'mates', 'motion', 'spec', 'format'].includes(k),
+      )
         ? result.reflow
         : null
     const motionChanged = JSON.stringify(result?.model.motion) !== JSON.stringify(model.motion)
@@ -411,6 +451,7 @@ export function createDesk({ solid, save }) {
           (r) => (r.error ? reject(Error(r.error)) : resolve(r)),
         )
       })
+      if (output.placed) model.instances = output.placed
       if (!pending) previous = result
       pending = !initial
       result = { ...(reflow ? result : null), ...output, model, template, frameName, reply }
@@ -470,7 +511,12 @@ export function createDesk({ solid, save }) {
     player.stop()
     configure(kind, result.model, selection, async (model) => {
       try {
-        await run(model, { spec: '调整验收与制图规范', tune: '微调模型参数', motion: '设置装配运动' }[kind])
+        await run(
+          model,
+          { spec: '调整验收与制图规范', tune: '微调模型参数', mates: '调整装配约束', motion: '设置装配运动' }[
+            kind
+          ],
+        )
         if (kind === 'motion' && model.motion && !desk.hidden) openMotion()
       } catch (e) {
         fail(e)
@@ -556,6 +602,9 @@ export function createDesk({ solid, save }) {
   }
   $('cadPlayback').onclick = () => (player.visible() ? player.close() : openMotion())
   $('cadRules').onclick = () => settings('spec')
+  $('cadMates').onclick = () => settings('mates')
+  $('sampleStand').onclick = () =>
+    run(protectRules(stand, result?.model), '双层仪器支架 · 约束装配').catch(fail)
   $('cadTune').onclick = () => settings('tune')
   $('cadSingle').onclick = () =>
     run(applyAction(result.model, { type: 'part', index: selection }), '单独出图', '', {

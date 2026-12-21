@@ -1,3 +1,4 @@
+import { validateMates } from './mates.mjs'
 import { validateMotion } from './motion-plan.mjs'
 import { rules } from './rules.mjs'
 export function applyAction(model, action) {
@@ -8,6 +9,10 @@ export function applyAction(model, action) {
     if (!Number.isInteger(action.index) || !inst) throw Error('实例不存在')
     const part = next.parts.find((p) => p.id === inst.part)
     return { format: next.format, title: part.name, parts: [part], instances: [{ part: part.id }] }
+  }
+  if (action.type === 'mates') {
+    next.mates = structuredClone(validateMates(action.mates, next.instances.length))
+    return next
   }
   if (action.type === 'motion') {
     next.motion = structuredClone(validateMotion(action.motion, next.instances.length))

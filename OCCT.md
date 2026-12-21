@@ -1,4 +1,4 @@
-# Drawing 0.10 · Open CASCADE Technology
+# Drawing 0.11 · Open CASCADE Technology
 
 Drawing 使用 Open CASCADE Technology（OCCT，Open CASCADE SAS）及其 WebAssembly 绑定生成草图实体。Drawing-OCCT.js 是独立、可更换的内核文件。该文件和下载的工作台应来自同一份可信构建。浏览器运行时不会访问 CDN。
 
@@ -42,3 +42,8 @@ of or is based on facilities provided by the Open CASCADE Technology software.
 
 - 运动检查、参数化工具和孔表的交互设计参考 [Sculta Rattle](https://github.com/ShuaixinHuang/sculta-rattle)。Drawing 沿用 Replicad 和 Open CASCADE 计算实体与交集，独立实现世界坐标下的多实例运动，无需 Sculta 运行时。未移入该项目的 GPL 源码。
 - 使用 d3-contour 提取参考图轮廓，simplify-js 简化曲线，fflate 逐块打包交付文件。许可声明见 THIRD_PARTY.txt。浏览器本机处理流程不依赖远程模型。
+
+## 0.11 装配与标注
+
+- kiwi.js 1.1.3 使用 Cassowary 算法求解静态平移关系，许可为 BSD-3-Clause，许可文本见 THIRD_PARTY.txt。世界轴上的定位基准取自 Open CASCADE 对旋转后实体计算的包围盒。
+- @tarikjabiri/dxf 2.10.1 写出带方向角的原生线性尺寸及图形块。升级时使用 scripts/verify_cad.py 检查 DIMENSION 类型位、尺寸样式、显示块内容及换算后的实际毫米数。

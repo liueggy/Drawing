@@ -1,6 +1,8 @@
-"""Optional independent STEP and DXF readback of a scripts/model.mjs output."""
+"""Optional independent STEP and DXF readback of a CLI output or a reviewed ZIP."""
 import json
 import sys
+import tempfile
+import zipfile
 from itertools import combinations
 from pathlib import Path
 
@@ -9,6 +11,16 @@ import ezdxf
 
 def verify(folder):
     folder = Path(folder)
+    if folder.is_file():
+        with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(folder) as package:
+            # Only read the three expected members, never unpack arbitrary paths.
+            for name, dest in [('inspection.json', 'model.report.json'),
+                               ('assembly.step', 'model.step'), ('drawing.dxf', 'model.dxf')]:
+                if package.getinfo(name).file_size > 128 * 1024**2:
+                    raise ValueError(f'{name} exceeds 128 MiB')
+                (Path(tmp) / dest).write_bytes(package.read(name))
+            print('Reviewing', folder)
+            return verify(tmp)
     report = json.loads((folder / 'model.report.json').read_text())
     model = cq.importers.importStep(str(folder / 'model.step'))
     solids = model.solids().vals()
@@ -25,6 +37,28 @@ def verify(folder):
     dxf = ezdxf.readfile(folder / 'model.dxf')
     assert dxf.units == 4 and not dxf.audit().errors
     assert all(dxf.modelspace().query(f'*[layer=="{name}"]') for name in ('VISIBLE', 'DIM', 'FRAME'))
+    if 'dimensions' in report:
+        dims = list(dxf.modelspace().query('DIMENSION'))
+        overall = [d for d in report['dimensions'] if d['kind']=='overall']
+        assert [d['axis'] for d in overall] == list('XYZ')
+        for dim, span in zip(overall, (bounds.xlen, bounds.ylen, bounds.zlen)):
+            assert abs(dim['mm'] - span) < 0.001
+        assert len(dims) == len(report['dimensions'])
+        for dim, expected in zip(dims, report['dimensions']):
+            style = dim.get_dim_style().dxf
+            assert dim.dxf.layer == 'DIM' and dim.dxf.dimtype == 32
+            assert dim.dxf.angle == (0 if expected['axis']=='X' else 90)
+            assert abs(dim.get_measurement() * style.dimlfac - expected['mm']) < 1e-5
+            assert [e.dxf.text for e in dim.virtual_entities() if e.dxftype() == 'TEXT'] == [expected['text']]
+            # Regenerate in an independent CAD implementation. A correct display
+            # block alone can hide an absent vertical measurement direction.
+            dim.override().render()
+            values = [e.plain_text() for e in dim.virtual_entities() if e.dxftype() == 'MTEXT']
+            assert len(values) == 1, values
+            # The CAD style may use a decimal comma when regenerating MTEXT.
+            rendered = float(values[0].replace(chr(style.dimdsep), '.'))
+            assert abs(rendered-expected['mm']) <= .5*10**(-style.dimdec)+1e-5, values
+        print(len(dims), 'editable dimensions verified')
     print(folder, len(solids), 'valid STEP solids,', len(dxf.modelspace()), 'DXF entities')
 
 if __name__ == '__main__':

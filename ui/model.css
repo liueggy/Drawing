@@ -468,8 +468,7 @@ body.modeling
   height: 30px;
 }
 #cadSuggestions {
-  overflow: auto;
-  scrollbar-width: thin;
+  flex-wrap: wrap;
 }
 #cadSuggestions button {
   padding-inline: 8px;
@@ -547,6 +546,6 @@ body.modeling
     padding: 0 10px;
   }
   #cadSuggestions button {
-    padding-inline: 6px;
+    padding-inline: 5px;
   }
 }

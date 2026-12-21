@@ -224,7 +224,7 @@ export function cadSheet(paths, bounds, title, count, src, settings, holes = [])
     top = Math.max(top, y)
     bottom = Math.min(bottom, y)
   }
-  function emit(layer, row) {
+  function emit(layer, row, owner = d) {
     const [kind, x, y, a, v, c] = row
     check(
       row.slice(1, kind === 'T' ? 4 : undefined).every(valid) && svg.length < 40000,
@@ -272,7 +272,7 @@ export function cadSheet(paths, bounds, title, count, src, settings, holes = [])
           '"/>'
       }
     }
-    entity(d, layer, row)
+    entity(owner, layer, row)
     svg.push('<g class="' + layer + '">' + item + '</g>')
   }
   for (const row of lines) {
@@ -314,14 +314,51 @@ export function cadSheet(paths, bounds, title, count, src, settings, holes = [])
     trace(data, cx - (u + dx / 2) * scale, cy + (v + dy / 2) * scale, scale, (row) => emit('ISO', row))
     emit('ISO', ['T', cx - 7, cy - (h * k) / 2 - 2, 2.5, 'ISO / NTS'])
   }
+  const labels = []
   for (const [i, hole] of holes.entries()) {
     const cx = x + k * hole.x,
       cy = y + k * (z + hole.y) + 18
     const arm = Math.min(4, (k * hole.diameter) / 2 + 1.2)
     emit('CENTER', ['L', cx - arm, cy, cx + arm, cy])
     emit('CENTER', ['L', cx, cy - arm, cx, cy + arm])
-    if (holes.length <= 12 && k * hole.diameter >= 3)
-      emit('CENTER', ['T', cx + Math.max(arm, (k * hole.diameter) / 2) + 0.6, cy + 0.6, 2.1, 'H' + (i + 1)])
+    if (holes.length <= 12 && k * hole.diameter >= 3) {
+      const label = 'H' + (i + 1),
+        span = label.length * 1.7
+      const radius = (k * hole.diameter) / 2
+      // Keep IDs off the centre lines, extension lines and adjacent holes.
+      const inset = radius > Math.hypot(span + 1, 4)
+      const side = inset ? 0.9 : Math.max(arm, radius) + 0.7
+      const dx = hole.x > w / 2 ? -1 : 1,
+        dy = hole.y > h / 2 ? -1 : 1
+      for (const [sx, sy] of [
+        [dx, dy],
+        [-dx, dy],
+        [dx, -dy],
+        [-dx, -dy],
+      ]) {
+        const lx = cx + (sx > 0 ? side : -side - span),
+          ly = cy + (sy > 0 ? 1.1 : -3.2)
+        const by = y + k * z + 18
+        if (lx < x || lx + span > x + k * w || ly < by || ly + 2.1 > by + k * h) continue
+        if (labels.some(([a, b, c]) => lx < c + 0.4 && lx + span > a - 0.4 && Math.abs(ly - b) < 2.7))
+          continue
+        if (
+          holes.some((other) => {
+            if (other === hole) return false
+            const a = x + k * other.x,
+              b = by + k * other.y
+            return (
+              Math.hypot(Math.max(lx - a, a - lx - span, 0), Math.max(ly - b, b - ly - 2.1, 0)) <
+              (k * other.diameter) / 2 + 0.6
+            )
+          })
+        )
+          continue
+        labels.push([lx, ly, lx + span])
+        emit('CENTER', ['T', lx, ly, 2.1, label])
+        break
+      }
+    }
   }
   // Place the schedule only in unused paper space to the right of all views.
   const tx = r - 74,
@@ -345,26 +382,90 @@ export function cadSheet(paths, bounds, title, count, src, settings, holes = [])
     emit('TABLE', ['L', tx, lowest, r, lowest])
     emit('TABLE', ['T', tx, lowest - 5, 2.3, 'OPENINGS    /    XYZ FROM MIN    /    mm'])
   }
-  const dim = (px, py, n, vertical = false) => {
+  // Paper geometry lives in mm at scale k. DIMLFAC restores the measured
+  // distance in model mm even after a CAD editor regenerates the anonymous block.
+  const dimensions = []
+  const style = d.addDimStyle('DRAWING_MM')
+  Object.assign(style, {
+    DIMLFAC: 1 / k,
+    DIMDEC: spec.digits,
+    DIMZIN: 8,
+    DIMTXT: 2.9,
+    DIMTSZ: 1,
+    DIMEXO: 1,
+    DIMEXE: 2,
+    DIMTIH: 1,
+    DIMTOH: 1,
+    DIMTAD: 1,
+    DIMLUNIT: 2,
+  })
+  function dim(px, py, n, axis, offset = 7, pair = null) {
+    const vertical = axis !== 'X'
     const point = (a, b) => (vertical ? [px - b, py + a] : [px + a, py + b])
     const length = n * k
-    for (const u of [0, length]) {
-      emit('DIM', ['L', ...point(u, 1), ...point(u, 9)])
-      emit('DIM', ['L', ...point(u - 1, 6), ...point(u + 1, 8)])
-    }
-    emit('DIM', ['L', ...point(-1, 7), ...point(length + 1, 7)])
     const text = String(+n.toFixed(spec.digits))
     check(Number(text) > 0, '尺寸显示为零，请提高标注精度。')
-    emit('DIM', [
-      'T',
-      ...point(length / 2 - (vertical ? 1 : text.length * 0.8), vertical ? 8.5 + text.length * 1.65 : 8.5),
-      2.9,
+    const sign = Math.sign(offset)
+    const label = point(
+      length / 2 - (vertical ? 1 : text.length * 0.8),
+      offset + (vertical ? (sign < 0 ? -1.6 : 1.5 + text.length * 1.65) : 1.5),
+    )
+    const blockName = '*D' + (dimensions.length + 1)
+    const block = d.blocks.addBlock(blockName, d.document.objects, false)
+    block.flags = 1
+    const line = (...points) => emit('DIM', ['L', ...points], block)
+    for (const u of [0, length]) {
+      line(...point(u, sign), ...point(u, offset + 2 * sign))
+      line(...point(u - 1, offset - 1), ...point(u + 1, offset + 1))
+    }
+    line(...point(-1, offset), ...point(length + 1, offset))
+    emit('DIM', ['T', ...label, 2.9, text], block)
+    const item = d.addLinearDim(point3d(px, py), point3d(...point(length, 0)), {
+      blockName,
+      angle: vertical ? 90 : 0,
+      layerName: 'DIM',
+      styleName: style.name,
+      definitionPoint: point3d(...point(length, offset)),
+      middlePoint: point3d(label[0] + text.length * 0.8, label[1] + 1.25),
+    })
+    // DXF group 70 bit 32 marks an anonymous block owned by this dimension.
+    item.dimensionType |= 32
+    dimensions.push({
+      kind: pair ? 'hole-span' : 'overall',
+      axis,
+      mm: +n.toFixed(5),
       text,
-    ])
+      ...(pair ? { pair } : {}),
+    })
   }
-  dim(x, y + k * (h + z) + 18, w)
-  dim(x, y + k * z + 18, h, true)
-  dim(x, y, z, true)
+  const y0 = y + k * z + 18
+  dim(x, y0 + k * h, w, 'X')
+  dim(x, y0, h, 'Y')
+  dim(x, y, z, 'Z')
+  // Only dimension clear end-to-end centre spans at the outer row/column.
+  // Keep all marks inside the 18 mm gutters between views.
+  if (spec.pitch && holes.length >= 2 && holes.length <= 12) {
+    const entries = holes.map((hole, i) => ({ ...hole, id: 'H' + (i + 1) }))
+    for (const axis of ['X', 'Y']) {
+      const horizontal = axis === 'X',
+        key = horizontal ? 'x' : 'y',
+        cross = horizontal ? 'y' : 'x'
+      const outer = horizontal ? Math.min(...entries.map((a) => a.y)) : Math.max(...entries.map((a) => a.x))
+      const row = entries.filter((a) => a[cross] === outer).sort((a, b) => a[key] - b[key])
+      if (row.length < 2) continue
+      const a = row[0],
+        end = row.at(-1),
+        n = end[key] - a[key]
+      if (
+        n * k < 16 ||
+        +n.toFixed(spec.digits) <= 0 ||
+        (!horizontal && String(+n.toFixed(spec.digits)).length > 5)
+      )
+        continue
+      const offset = -(7 + k * (horizontal ? outer : w - outer))
+      dim(x + k * a.x, y0 + k * a.y, n, axis, offset, [a.id, end.id])
+    }
+  }
   const vb = [left - 5, -top - 5, right - left + 10, top - bottom + 10].join(' ')
   const xml =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' +
@@ -374,6 +475,7 @@ export function cadSheet(paths, bounds, title, count, src, settings, holes = [])
     '</svg>'
   return {
     scale,
+    dimensions,
     dxf: new Blob([d.stringify()], { type: 'application/dxf' }),
     sheet: new Blob([xml], { type: 'image/svg+xml' }),
   }
