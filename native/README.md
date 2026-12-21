@@ -1,0 +1,49 @@
+# Drawing 图灵 Native 0.13.0
+
+原生桌面预览版。主程序用 Rust、egui、Phosphor 和 OpenGL。安装包包含独立的 Node.js 24.24.0 和 Replicad / Open CASCADE WASM 工作进程，不含 Electron、Chromium 或 WebView。一次执行一个建模任务，期间可查看当前结果、旋转、切换图纸、编写下一条要求或停止任务。新模型完成后一次性换入。运动和分解仅供观察，不做工程仿真。
+
+## 安装
+
+- Windows 10/11 x64 双击 Setup 安装到当前用户目录。安装包未签名，系统可能提示未知发布者。需要支持 OpenGL 3.1 或更新版本的显卡驱动。
+- Debian 13、Ubuntu 24.04 等 x86-64 环境需 glibc 2.39 或更新版本、X11 或 XWayland、桌面 OpenGL。用 sudo apt install ./drawing-native_0.13.0_amd64.deb 安装，从应用菜单打开 Drawing Native。
+- 与 0.12 独立安装。首次打开显示双导杆平口钳。可用「打开」导入 drawing.model/1 JSON 或 .drawingcad 项目。导入后生成待审核草案。0.12 的自由草图编辑、整套批量零件图和 PDF 打印暂未迁移。
+
+## 试一次从装配到图纸
+
+1. 左键拖动旋转，右键平移，滚轮缩放。双击适配。滑动「运动」观察钳口和调节轴，或用「分解」查看装配。导出使用静态装配位置。
+2. 单击橙色钳口，点左侧「单件出图」。切换「工程图」检查 18 × 62 × 42 mm 和两个孔。可导入带 DRAWING_VIEW 绘图区的毫米文本 DXF 图框，示例在源码 examples/A4.dxf。
+3. 「微调」可改特征、制图比例、显示项、外形目标和偏差。生成草案后，继续修改以当前草案为基础。「放弃草案」回到上次采纳的版本。发现静态干涉、干涉检查不完整或外形超差时需先处理。
+4. 「采纳」会保存本机恢复副本。点「导出」选择目录，会创建独立 Drawing-xxxxxx 子目录，内含可重开的 model.drawingcad、参数 JSON、STEP、STL、DXF、SVG 和检查报告。有识别出的孔时附孔表。保存重要版本时请单独导出，恢复副本只保留最新一次采纳。
+5. 本地指令用 Ctrl + Enter 或「发送」。可输入「双层支架」「支柱高度改为 46」「变径接头」「轴承座」或下列完整参数。选中实例后可试「长度改为 128 mm」等指令。修改基体会影响同零件的所有实例，切削特征不会自动跟着加深，请核对孔深与装配。
+
+    安装板 120×80×8，孔距 96×56，孔径 6.5，圆角 5
+    圆法兰 外径100 内径38 厚12 分度圆76 均布6孔 孔径8
+
+## Agent 和数据
+
+默认使用本地规则。齿轮菜单可选启用兼容 Chat Completions 的模型，填写完整 HTTPS 地址、本机回环 HTTP 地址、模型名和可选密钥。配置只在本次会话内有效。点击发送时才把要求、模型、选中实例、测量摘要、追问上下文和附加的原始 JPEG（含可能的元数据）交给所配置的服务。只向可信服务提交获授权资料。图片需使用支持视觉的模型，尺寸和形状需人工核实。
+
+模型只能提交结构化方案或追问。程序复用原有特征校验、装配约束、干涉检查和工程图逻辑。请检查实际尺寸、公差和可制造性，自动检查不替代工程审核。子进程运行时限 150 秒，外部服务超时 60 秒。停止会结束本机任务，已发出的请求可能仍在服务端运行。
+
+日志目录见设置底部。drawing.log 达到约 32 KiB 后轮换，保留一份备份。仅记时间、事件代码和耗时。approved.drawingcad 是恢复项目，可能包含设计机密，请勿随日志发送。卸载保留本地数据。
+
+## 从源码构建
+
+在仓库根目录执行。使用稳定 Rust、npm、Python 3.11+、fontTools 和 Debian fonts-noto-cjk。将 npm registry 上的 node-linux-x64 与 node-win-x64 的 24.24.0 包分别校验完整性并解压在 $RUNTIMES/linux 和 $RUNTIMES/win 下，保留 package/bin 路径。Windows 交叉编译需要 rustup target add x86_64-pc-windows-gnu、MinGW-w64（含 windres）、NSIS。Linux 使用 dpkg-deb。OCCT 的 JS 绑定和 wasm 独立放置，可按同接口替换。相关来源与许可见 OCCT-NOTICES.txt。
+
+```sh
+npm ci
+node native/build-worker.mjs
+ln -sf "$RUNTIMES/linux/package/bin/node" dist/native/node
+python3 native/font.py
+python3 native/sample.py
+cargo build --locked --release --manifest-path native/Cargo.toml
+cargo test --locked --release --manifest-path native/Cargo.toml
+python3 native/check.py dist/native --verify
+export CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc-posix
+export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER="$CC_x86_64_pc_windows_gnu"
+cargo build --locked --release --manifest-path native/Cargo.toml --target x86_64-pc-windows-gnu
+python3 native/package.py dist/packages "$RUNTIMES"
+```
+
+独立回读选项 --verify 需要 CadQuery 和 ezdxf。只构建 Linux 时跳过交叉编译，最后给打包脚本追加 linux 参数。更新 Node 时需复测 V8 参数及内存，当前短任务使用 Liftoff 基线编译，JS 堆限制不代表进程总内存上限。

@@ -198,7 +198,7 @@ function trace(data, dx, dy, k, emit) {
   }
   flush()
 }
-export function cadSheet(paths, bounds, title, count, src, settings, holes = [], model = null) {
+export function cadSheet(paths, bounds, title, count, src, settings, holes = [], model = null, preview = null) {
   const note = machiningNote(model)
   const spec = rules(settings)
   const d = writer(),
@@ -232,6 +232,7 @@ export function cadSheet(paths, bounds, title, count, src, settings, holes = [],
       row.slice(1, kind === 'T' ? 4 : undefined).every(valid) && svg.length < 40000,
       '图纸坐标或实体数量超限',
     )
+    preview?.push([layer, ...row])
     let item
     mark(x, y)
     if (kind === 'L') {
@@ -479,6 +480,7 @@ export function cadSheet(paths, bounds, title, count, src, settings, holes = [],
     svg.join('') +
     '</svg>'
   return {
+    viewBox: [left - 5, bottom - 5, right - left + 10, top - bottom + 10],
     scale,
     dimensions,
     note,
