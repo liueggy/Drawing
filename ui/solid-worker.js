@@ -23,6 +23,11 @@ function kernel(packed) {
 }
 self.onmessage = async ({ data }) => {
   try {
+    if (!data.reflow && !data.packed) {
+      const payload = await fetch('./kernel.wasm.gz')
+      if (!payload.ok) throw Error('内核资源读取失败')
+      data.packed = await payload.arrayBuffer()
+    }
     if (data.model) {
       const report = (tool, detail, part) => self.postMessage({ progress: { tool, detail, part } })
       if (data.reflow) {
@@ -37,6 +42,7 @@ self.onmessage = async ({ data }) => {
             data.template,
             data.model.spec,
             data.reflow.holes,
+            data.model,
           ),
           assessment: assess(data.reflow.size, data.model.spec),
         })
@@ -68,6 +74,7 @@ self.onmessage = async ({ data }) => {
             data.template,
             data.model.spec,
             out.holes,
+            data.model,
           ),
         )
       } catch (e) {

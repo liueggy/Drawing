@@ -1,0 +1,7 @@
+{
+  "name": "drawing",
+  "productName": "Drawing",
+  "version": "0.12.0",
+  "main": "main.cjs",
+  "private": true
+}

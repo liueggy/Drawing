@@ -10,17 +10,37 @@ import cadquery as cq
 import ezdxf
 
 def verify(folder):
+    if not __debug__:
+        raise RuntimeError('CAD verification requires Python assertions. Omit the -O flag.')
     folder = Path(folder)
     if folder.is_file():
         with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(folder) as package:
-            # Only read the three expected members, never unpack arbitrary paths.
-            for name, dest in [('inspection.json', 'model.report.json'),
-                               ('assembly.step', 'model.step'), ('drawing.dxf', 'model.dxf')]:
+            # Only read known members and write to fixed file names.
+            def member(name):
                 if package.getinfo(name).file_size > 128 * 1024**2:
                     raise ValueError(f'{name} exceeds 128 MiB')
-                (Path(tmp) / dest).write_bytes(package.read(name))
+                return package.read(name)
+
+            def readback(step, dxf, record):
+                (Path(tmp)/'model.report.json').write_text(json.dumps(record))
+                (Path(tmp)/'model.step').write_bytes(member(step))
+                (Path(tmp)/'model.dxf').write_bytes(member(dxf))
+                verify(tmp)
+
             print('Reviewing', folder)
-            return verify(tmp)
+            summary = json.loads(member('inspection.json'))
+            readback('assembly.step', 'drawing.dxf', summary)
+            if 'BOM.csv' in package.namelist() and sum(x['count'] for x in summary['bom']) > 1:
+                assert len(summary['bom']) <= 16
+                for i, part in enumerate(summary['bom'], 1):
+                    prefix = f"parts/{i:02}-{part['id']}/"
+                    print(prefix)
+                    record = json.loads(member(prefix+'inspection.json'))
+                    assert record['quantity'] == part['count']
+                    record['bom'] = [dict(part, count=1)]
+                    record['checks'] = dict(collisions=[], unchecked=0)
+                    readback(prefix+'part.step', prefix+'part.dxf', record)
+            return
     report = json.loads((folder / 'model.report.json').read_text())
     model = cq.importers.importStep(str(folder / 'model.step'))
     solids = model.solids().vals()

@@ -6,6 +6,7 @@
 <div class="brand"><img width="38" height="38" src="ICON_DATA" alt="">Drawing <b>图灵</b></div>
 <div class="project"><i data-lucide="folder-open"></i><span id="projectName">环境传感器模组</span> <span id="saved">本地项目</span></div>
 <div class="space"></div>
+<button hidden id="desktopSettings" title="Agent 与诊断"><i data-lucide="settings"></i></button>
 <button id="modelTab" hidden><i data-lucide="boxes"></i>零件与装配</button>
 <button id="cadPack" hidden><i data-lucide="download"></i>导出整套</button>
 <button id="modelBack" hidden><i data-lucide="panel-left"></i>返回工作台</button>
@@ -175,7 +176,7 @@
 </main>
 <section id="modelDesk" hidden>
 <aside id="modelChat">
-<div class="chatHead"><span class="agentGlyph"><i data-lucide="sparkles"></i></span><strong>建模 Agent</strong><span id="modelSource">本地</span><div class="space"></div><button id="modelOpen" title="打开建模 JSON"><i data-lucide="folder-input"></i></button><button id="modelSave" title="保存建模 JSON"><i data-lucide="save"></i></button></div>
+<div class="chatHead"><span class="agentGlyph"><i data-lucide="sparkles"></i></span><strong>建模 Agent</strong><span id="modelSource">本地</span><div class="space"></div><button id="modelNew" title="新建零件"><i data-lucide="file-plus-2"></i></button><button id="modelOpen" title="打开项目或建模 JSON"><i data-lucide="folder-input"></i></button><button id="modelSave" title="保存设计项目"><i data-lucide="save"></i></button></div>
 <div id="modelThread">
 <div id="modelQuestion" class="request" hidden></div>
 <div id="modelUI" class="agentCard" hidden></div>
@@ -187,7 +188,7 @@
 <div id="cadError" role="alert"></div>
 </div>
 <div class="composerFoot">
-<div class="group" id="cadSuggestions"><button id="sampleStand">双层支架</button><button id="samplePart">法兰座零件</button><button id="sampleAssembly">完整装配</button><button id="sampleVise">平口钳</button><button id="sampleLoft">变径接头</button><button id="sampleHoles" hidden>改为 8 孔</button></div>
+<div class="group" id="cadSuggestions"><button id="newPart">新建零件</button><button id="sampleStand">双层支架</button><button id="samplePart">法兰座零件</button><button id="sampleAssembly">完整装配</button><button id="sampleVise">平口钳</button><button id="sampleLoft">变径接头</button><button id="sampleHoles" hidden>改为 8 孔</button></div>
 <form id="modelComposer">
 <div id="photoBox" hidden>
 <div class="group"><img id="refThumb" alt="参考图"><select aria-label="图片建模方式" id="photoMode"><option value="holes">轮廓与孔</option><option value="outline">仅外轮廓</option><option value="turn">右侧回转</option><option id="visionMode" value="vision">发送至外部视觉模型</option></select><button type="button" id="photoRemove" title="移除图片"><i data-lucide="x"></i></button></div>
@@ -217,7 +218,7 @@
 <button id="cadTune"><i data-lucide="sliders-horizontal"></i>微调</button>
 <button id="cadMates" hidden><i data-lucide="magnet"></i>约束</button>
 <button id="cadPlayback"><i data-lucide="play"></i>运动</button>
-<button id="cadHoles" hidden><i data-lucide="download"></i>孔表</button>
+<button id="cadPdf" hidden><i data-lucide="download"></i>PDF</button><button id="cadHoles" hidden><i data-lucide="download"></i>孔表</button>
 <button id="modelFit" title="适应窗口"><i data-lucide="scan"></i></button>
 <button id="modelExplode"><i data-lucide="layers"></i>分解</button>
 </div>
@@ -236,10 +237,20 @@
 </div>
 <div id="cadFoot"><b id="cadName"></b><span id="cadSize"></span><div class="space"></div><span id="cadNote"></span></div>
 </div>
-<input id="cadFile" type="file" accept=".json" hidden><input id="templateFile" type="file" accept=".dxf" hidden>
+<input id="cadFile" type="file" accept=".json,.drawingcad" hidden><input id="templateFile" type="file" accept=".dxf" hidden>
 </section>
 
-<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.10</span></footer>
+<footer><span class="dot"></span><span id="status">初始化几何内核</span><div class="space"></div><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span><div class="space"></div><span id="coords" class="sketchOnly"></span><span>单位 mm</span><div class="sep"></div><span class="version">Drawing 0.12</span></footer>
+<dialog id="desktopPanel" aria-labelledby="desktopVersion">
+<div class="panelTitle"><span id="desktopVersion">Drawing</span><button id="closeDesktop" title="关闭"><i data-lucide="x"></i></button></div>
+<form id="agentForm" autocomplete="off"><strong>模型服务</strong>
+<label>Chat Completions 接口<input id="endpoint" type="url" required placeholder="http://localhost:11434/v1/chat/completions"></label>
+<div class="paramRow"><label>模型名称<input id="endpointModel" required maxlength="256"></label><label>API 密钥 · 可选<input type="password" id="endpointKey" autocomplete="off" maxlength="4096"></label></div>
+<div class="group"><small id="serviceStatus">当前使用离线指令</small><div class="space"></div><button id="connectAgent" class="primary">启用服务</button></div>
+</form>
+<div id="logBox"><div class="group"><strong>诊断日志</strong><div class="space"></div><button id="clearLog">清空</button><button id="saveLog"><i data-lucide="download"></i>导出</button></div>
+<pre id="logPreview"></pre><small>本机滚动保留 64 KiB。只记录时间、操作、状态、耗时与阶段。</small></div>
+</dialog>
 <dialog id="cadSettings" aria-labelledby="settingsTitle">
 <form id="paramForm">
 <div class="panelTitle"><span id="settingsTitle"></span><button type="button" id="settingsClose" title="取消"><i data-lucide="x"></i></button></div>

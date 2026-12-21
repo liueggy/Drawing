@@ -1,3 +1,4 @@
+import { desktopControls } from './desktop.js'
 import { createDesk } from './model.js'
 import { appear } from './movement.js'
 import { createReview } from './review.js'
@@ -59,6 +60,7 @@ import {
   CircleQuestionMark,
   ArrowUp,
   ImagePlus,
+  Settings,
 } from 'lucide'
 import { createSketch } from './sketch.js'
 import { scene } from './scene.js'
@@ -124,6 +126,7 @@ function icons() {
       CircleQuestionMark,
       ArrowUp,
       ImagePlus,
+      Settings,
     },
   })
   document.querySelectorAll('svg[data-lucide]').forEach((i) => i.removeAttribute('data-lucide'))
@@ -766,7 +769,7 @@ async function init() {
       cad = scene($('scene'), select, zoomText)
     } catch {
       drawing = true
-      notify('当前浏览器未启用 WebGL 2，使用二维工程图')
+      notify('当前设备未启用 WebGL 2，使用二维工程图')
     }
   solid = createSolid({ snapshot: () => sketch.snapshotForSolid(), save, refresh, notify })
   sketch = createSketch({ active, icons, notify, save, engine, solid })
@@ -788,6 +791,7 @@ async function init() {
       apply(next)
     },
   })
+  desktopControls(save)
   if (!LITE) createDesk({ solid, save })
   for (const id of ['assembly', 'draft', 'sketchTab'])
     $(id).addEventListener('click', () => appear($('canvas')))
@@ -795,9 +799,11 @@ async function init() {
   review.begin()
   if (!review.pending()) render(true)
   refresh()
+  if (window.desktop && !LITE) $('modelTab').click()
   window.dispatchEvent(new Event('drawing:ready'))
 }
 init().catch((err) => {
+  window.desktop?.log('ui', 'failed', 0, 'load')
   $('status').textContent = '初始化失败'
   console.error(err)
 })

@@ -1,3 +1,4 @@
+import { presets, generatePart } from './catalog.mjs'
 import { validateMates } from './mates.mjs'
 import { rules, scales } from './rules.mjs'
 import { validateMotion } from './motion-plan.mjs'
@@ -39,6 +40,7 @@ export function configure(kind, source, selection, apply) {
   box.replaceChildren()
   $('settingsError').textContent = ''
   $('settingsTitle').textContent = {
+    new: '新建零件 · mm',
     spec: '验收与制图规范',
     tune: '微调模型 · mm',
     mates: '装配约束 · 初始位置',
@@ -78,12 +80,65 @@ export function configure(kind, source, selection, apply) {
     const inputs = values.map((v, i) => num(row, label + ' ' + 'XYZ'[i], v, id + i))
     return () => inputs.map((el) => el.valueAsNumber)
   }
-  const instances = model.instances.map((it, i) => [
+  const instances = (model?.instances || []).map((it, i) => [
     i,
     '#' + (i + 1) + '  ' + model.parts.find((p) => p.id === it.part).name,
   ])
   let submit
-  if (kind === 'spec') {
+  if (kind === 'new') {
+    const kindField = select(
+      group(),
+      '零件类型',
+      Object.entries(presets).map(([id, v]) => [id, v.name]),
+      'plate',
+      'presetKind',
+    )
+    const area = element('div')
+    box.append(area)
+    const names = {
+      width: '板长',
+      depth: '板宽',
+      height: '厚度',
+      pitchX: '孔距 X',
+      pitchY: '孔距 Y',
+      corner: '圆角半径',
+      hole: '通孔直径',
+      seat: '沉孔直径',
+      sink: '沉孔深度',
+      outside: '外径',
+      bore: '中心孔直径',
+      pcd: '分度圆直径',
+      count: '均布孔数',
+    }
+    const render = () => {
+      area.replaceChildren()
+      const inputs = {}
+      let row
+      for (const [i, [key, value]] of Object.entries(presets[kindField.value])
+        .filter(([k]) => k !== 'name')
+        .entries()) {
+        if (i % 3 === 0) row = group(area)
+        const el = num(row, names[key], value, 'create-' + key)
+        el.min = '0'
+        if (key === 'count') el.step = '1'
+        inputs[key] = el
+      }
+      area.append(
+        element(
+          'small',
+          (kindField.value === 'plate' ? '四孔对称分布。' : '安装孔沿分度圆均布。') +
+            '无需平底沉孔时，直径与深度均填 0。',
+        ),
+      )
+      submit = () =>
+        generatePart(
+          kindField.value,
+          Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.valueAsNumber])),
+        )
+    }
+    kindField.onchange = render
+    render()
+  } else if (kind === 'spec') {
     const s = rules(model.spec)
     const row = group()
     const dims = s.target.map((v, i) => num(row, '目标 ' + 'XYZ'[i] + ' mm', v, 'target' + i, true))
@@ -391,9 +446,9 @@ export function configure(kind, source, selection, apply) {
   $('paramForm').onsubmit = (e) => {
     e.preventDefault()
     try {
-      submit()
+      const generated = submit()
       dialog.close()
-      apply(model)
+      apply(kind === 'new' ? generated : model)
     } catch (err) {
       $('settingsError').textContent = err.message
     }

@@ -1,3 +1,5 @@
+import { generatePart, parsePart, presets } from './catalog.mjs'
+import { printSheet } from './desktop.js'
 import { pack } from './delivery.mjs'
 import stand from '../examples/stand.json'
 import vise from '../examples/vise.json'
@@ -63,6 +65,8 @@ const labels = {
   assemble: '定位装配',
 }
 function local({ text, model, selection }) {
+  const part = parsePart(text)
+  if (part) return { model: part }
   const height = text.match(/支柱(?:高度|高)?(?:改为|设为|改成)?\s*(\d+(?:\.\d+)?)/)
   if (height && (model?.title === stand.title || /双层支架|仪器支架/.test(text))) {
     const base = model?.title === stand.title ? model : stand
@@ -139,7 +143,8 @@ export function createDesk({ solid, save }) {
     send: request,
     refresh: sync,
   })
-  const busy = () => working || chat.busy()
+  let packing = false
+  const busy = () => working || packing || chat.busy()
   const fail = (e) => {
     lastError = String(e.message || '建模失败').slice(0, 400)
     $('cadError').textContent = lastError
@@ -152,16 +157,18 @@ export function createDesk({ solid, save }) {
     scan: () => scan().catch(fail),
     save,
   })
-  let packing = false
+
   function sync() {
     const locked = busy()
     $('cadPack').hidden = desk.hidden
     $('cadPack').disabled =
       packing || locked || pending || !result?.dxf || !!result?.assessment?.some((a) => !a.ok)
     $('cadPack').title = pending ? '请先审核并采纳模型' : '打包模型、图纸和检查结果'
-    $('cadWorking').hidden = !working
+    $('cadWorking').hidden = !working && !packing
+    $('cadPdf').hidden = !window.desktop || !isSheet || !result?.sheet
+    $('cadPdf').disabled = locked
     $('stopModel').hidden = !chat.busy()
-    $('cancelModel').hidden = !working
+    $('cancelModel').hidden = !working && !packing
     $('sendModel').hidden = locked
     $('modelReview').hidden = locked || !pending
     $('acceptModel').disabled = !!result?.assessment?.some((item) => !item.ok)
@@ -172,6 +179,8 @@ export function createDesk({ solid, save }) {
     $('cadHoles').hidden = !isSheet || !result?.holes?.length
     $('cadRules').disabled = locked || !result
     for (const id of [
+      'modelNew',
+      'newPart',
       'sampleStand',
       'cadMates',
       'sampleLoft',
@@ -187,12 +196,15 @@ export function createDesk({ solid, save }) {
       'hideMotion',
     ])
       $(id).disabled = locked
-    $('modelPrompt').placeholder =
-      result?.model.title === stand.title
-        ? '例如 支柱高度改为 46 mm'
-        : '描述零件或修改，例如「安装孔改为 10 mm」'
-    $('sampleHoles').hidden = !result?.model.parts.some((p) => p.id === 'Housing')
     photos.sync()
+    if (!photos.has())
+      $('modelPrompt').placeholder =
+        result?.model.title === '安装板'
+          ? '例如 安装板 120×80×8，孔距 96×56，孔径 6.5'
+          : result?.model.title === stand.title
+            ? '例如 支柱高度改为 46 mm'
+            : '描述零件或修改，例如「安装孔改为 10 mm」'
+    $('sampleHoles').hidden = !result?.model.parts.some((p) => p.id === 'Housing')
     $('modelSave').disabled = locked || !result
     $('modelHint').textContent = chat.external() ? '外部 Agent' : '本地指令'
     $('cadLoading').hidden = !working || !!viewer || checking
@@ -555,13 +567,65 @@ export function createDesk({ solid, save }) {
       chat.remember(text, response)
       $('modelPrompt').value = ''
     } catch (e) {
+      window.desktop?.log('request', 'failed')
       fail(e)
+    }
+  }
+  function project() {
+    return JSON.stringify(
+      { format: 'drawing.project/1', model: result.model, template: result.template || null },
+      null,
+      2,
+    )
+  }
+  function readProject(text) {
+    const parsed = JSON.parse(text)
+    if (parsed?.format !== 'drawing.project/1') return { model: parsed }
+    if (parsed.template !== null && (typeof parsed.template !== 'string' || parsed.template.length > 524288))
+      throw Error('项目图框无效')
+    return {
+      model: parsed.model,
+      frame: { text: parsed.template, name: parsed.template ? '项目图框' : null },
+    }
+  }
+  function create() {
+    if (busy()) return
+    configure('new', null, null, (model) => run(model, '新建' + model.title).catch(fail))
+  }
+  $('modelNew').onclick = $('newPart').onclick = create
+  $('cadPdf').onclick = async () => {
+    if (!result?.sheet || busy()) return
+    try {
+      await printSheet(result.sheet)
+    } catch {
+      fail(Error('无法保存 PDF，请检查目标位置。'))
     }
   }
   $('modelTab').hidden = false
   $('modelTab').onclick = () => {
     open()
-    if (!result && !busy()) run(example, '生成一套法兰轴承座装配', '', null, true).catch(fail)
+    if (result || busy()) return
+    if (window.desktop) {
+      try {
+        const text = localStorage.getItem('drawing-cad-approved')
+        if (text) {
+          const { model, frame } = readProject(text)
+          run(model, '恢复上次采纳的设计', '', frame, true)
+            .then(() => show(false))
+            .catch(fail)
+          return
+        }
+      } catch {
+        window.desktop.log('project', 'failed', 0, 'storage')
+      }
+      run(
+        generatePart('plate', presets.plate),
+        '安装板示例 · 可新建零件或打开已有项目',
+        '',
+        null,
+        true,
+      ).catch(fail)
+    } else run(example, '生成一套法兰轴承座装配', '', null, true).catch(fail)
   }
   $('modelBack').onclick = () => {
     dispose()
@@ -574,12 +638,22 @@ export function createDesk({ solid, save }) {
     appear(document.querySelector('main'))
   }
   $('acceptModel').onclick = () => {
+    window.desktop?.log('accept')
+    if (window.desktop) {
+      try {
+        localStorage.setItem('drawing-cad-approved', project())
+      } catch {
+        window.desktop.log('project', 'failed', 0, 'storage')
+        fail(Error('无法自动保存，请手动保存项目。'))
+      }
+    }
     previous = null
     pending = false
     describe()
     sync()
   }
   $('rejectModel').onclick = () => {
+    window.desktop?.log('reject')
     dispose()
     result = previous
     previous = null
@@ -639,17 +713,62 @@ export function createDesk({ solid, save }) {
   $('cadPack').onclick = async () => {
     if (packing || pending || !result || busy()) return
     packing = true
+    player.stop()
+    let stopped = false,
+      abort = null
+    cancel = () => {
+      stopped = true
+      abort?.()
+    }
+    $('cadTool').textContent = '整理图纸'
+    $('cadDetail').textContent = '总图与明细表'
     sync()
+    const snapshot = result
+    const started = performance.now()
+    async function buildPart(part, i) {
+      if (stopped) throw Error('已取消整套出图。')
+      $('cadDetail').textContent = i + 1 + ' / ' + snapshot.model.parts.length + ' · ' + part.name
+      const model = {
+        format: 'drawing.model/1',
+        title: part.name,
+        instances: [{ part: part.id }],
+        parts: [part],
+        spec: { ...snapshot.model.spec, target: [null, null, null], scale: 0 },
+      }
+      return new Promise((resolve, reject) => {
+        abort = solid.stage(
+          null,
+          {
+            model,
+            template: snapshot.template,
+            cache: snapshot.cache?.filter((entry) => entry.id === part.id),
+          },
+          (r) => {
+            abort = null
+            if (r.error || r.warning) reject(Error(part.name + ' · ' + (r.error || r.warning)))
+            else resolve(r)
+          },
+        )
+      })
+    }
     try {
-      save(await pack(result), 'Drawing-CAD.zip')
+      const archive = await pack(snapshot, buildPart)
+      if (stopped) throw Error('已取消整套出图。')
+      save(archive, 'Drawing-CAD.zip')
+      window.desktop?.log('export', 'ok', performance.now() - started)
     } catch (e) {
+      window.desktop?.log('export', stopped ? 'stopped' : 'failed', performance.now() - started)
       fail(e)
     } finally {
+      cancel = null
       packing = false
       sync()
     }
   }
-  $('modelSave').onclick = () => save(JSON.stringify(result.model, null, 2), 'model.json')
+  $('modelSave').onclick = () =>
+    window.desktop
+      ? save(project(), 'Drawing.drawingcad')
+      : save(JSON.stringify(result.model, null, 2), 'model.json')
   for (const ext of ['Step', 'Stl', 'Dxf'])
     $('cad' + ext).onclick = () => save(result[ext.toLowerCase()], 'model.' + ext.toLowerCase())
   $('cadTemplate').onclick = () => $('templateFile').click()
@@ -662,10 +781,12 @@ export function createDesk({ solid, save }) {
       e.target.value = ''
       if (!file) return
       try {
-        if (!file.size || file.size > (id === 'cadFile' ? 131072 : 524288)) throw Error('文件为空或过大。')
+        if (!file.size || file.size > (id === 'cadFile' ? 4194304 : 524288)) throw Error('文件为空或过大。')
         const text = await file.text()
-        if (id === 'cadFile') await run(JSON.parse(text), '打开 ' + file.name)
-        else await run(result.model, '应用 ' + file.name, '', { text, name: file.name })
+        if (id === 'cadFile') {
+          const { model, frame } = readProject(text)
+          await run(model, '打开 ' + file.name, '', frame)
+        } else await run(result.model, '应用 ' + file.name, '', { text, name: file.name })
       } catch (e) {
         fail(e)
       }

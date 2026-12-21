@@ -15,7 +15,7 @@ async function run() {
   const { solid, bounds, size, bom, step, stl, checks, assessment, holes, sweep, placed, relations } =
     buildModel(await init({ print: () => {} }), model, report, { sweep: true })
   if (placed) model.instances = placed
-  const { dxf, sheet, scale, dimensions } = cadSheet(
+  const { dxf, sheet, scale, dimensions, note } = cadSheet(
     projections(solid, report),
     bounds,
     model.title,
@@ -23,10 +23,12 @@ async function run() {
     frame && (await readFile(frame, 'utf8')),
     model.spec,
     holes,
+    model,
   )
   const summary = {
     size,
     scale,
+    note,
     relations,
     dimensions,
     checks,

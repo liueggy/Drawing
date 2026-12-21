@@ -549,3 +549,81 @@ body.modeling
     padding-inline: 5px;
   }
 }
+#desktopPanel {
+  width: min(520px, 95vw);
+}
+#agentForm,
+#logBox {
+  padding: 16px 22px;
+  display: grid;
+  gap: 12px;
+}
+#desktopPanel input {
+  font: inherit;
+  font-size: 13px;
+  margin-top: 6px;
+  width: 100%;
+  height: 34px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+#desktopPanel label,
+#desktopPanel small {
+  color: var(--mute);
+  font-size: 12px;
+  line-height: 1.55;
+}
+#logBox {
+  border-top: 1px solid var(--line);
+}
+#logBox button {
+  font-size: 12px;
+}
+#logPreview {
+  overflow: auto;
+  white-space: pre-wrap;
+  max-height: 142px;
+  background: #f5f6fa;
+  border-radius: 7px;
+  font: 11px/1.5 monospace;
+  margin: 0;
+  padding: 10px;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+#modelChat .chatHead button {
+  padding: 0 6px;
+}
+#newPart {
+  color: var(--a);
+  background: var(--tint);
+}
+#printDrawing {
+  display: none;
+}
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 0;
+  }
+  html,
+  body {
+    width: 297mm !important;
+    height: 210mm !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: block !important;
+    background: white !important;
+  }
+  body > *:not(#printDrawing) {
+    display: none !important;
+  }
+  #printDrawing {
+    display: block;
+    width: 297mm;
+    height: 210mm;
+    object-fit: contain;
+  }
+}

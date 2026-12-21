@@ -95,9 +95,24 @@ export function createSolid({ snapshot, refresh, save, notify }) {
   function finish(task, output) {
     if (task !== job) return
     clearTimeout(task.timer)
+    const status = output.error
+      ? /停止|取消/.test(output.error)
+        ? 'stopped'
+        : /超时/.test(output.error)
+          ? 'timeout'
+          : 'failed'
+      : output.warning
+        ? 'warning'
+        : 'ok'
+    window.desktop?.log(
+      task.features.reflow ? 'sheet' : task.features.model ? 'model' : 'sketch',
+      status,
+      performance.now() - task.started,
+      task.phase,
+    )
     task.loader.remove()
     task.worker?.terminate()
-    if (task.url) URL.revokeObjectURL(task.url)
+    if (task.url?.startsWith('blob:')) URL.revokeObjectURL(task.url)
     job = null
     if (task.staged) {
       task.staged(output)
@@ -131,7 +146,16 @@ export function createSolid({ snapshot, refresh, save, notify }) {
   // Interactive extrusion and proposal checking share a single OCCT worker slot.
   function launch({ sketch, revision, thickness, radius, staged, progress, ...features }) {
     const loader = document.createElement('script')
-    const task = { loader, revision, thickness, radius, staged, features }
+    const task = {
+      started: performance.now(),
+      phase: 'load',
+      loader,
+      revision,
+      thickness,
+      radius,
+      staged,
+      features,
+    }
     job = task
     if (!staged) message = ''
     loader.src = './Drawing-OCCT.js'
@@ -140,30 +164,36 @@ export function createSolid({ snapshot, refresh, save, notify }) {
     loader.onload = () => {
       if (task !== job) return
       try {
-        task.url = URL.createObjectURL(loader.kernel)
+        task.url = window.desktop ? './worker.js' : URL.createObjectURL(loader.kernel)
         delete loader.kernel
-        const packed = features.reflow
-          ? new Uint8Array()
-          : Uint8Array.fromBase64
-            ? Uint8Array.fromBase64(loader.packed)
-            : Uint8Array.from(atob(loader.packed), (c) => c.charCodeAt(0))
+        const packed =
+          window.desktop || features.reflow
+            ? new Uint8Array()
+            : Uint8Array.fromBase64
+              ? Uint8Array.fromBase64(loader.packed)
+              : Uint8Array.from(atob(loader.packed), (c) => c.charCodeAt(0))
         delete loader.packed
         loader.remove()
         task.worker = new Worker(task.url, { type: 'module' })
         task.worker.onmessage = ({ data }) => {
           if (task !== job) return
-          if (data.progress) progress?.(data.progress)
-          else finish(task, data)
+          if (data.progress) {
+            task.phase = data.progress.tool
+            progress?.(data.progress)
+          } else finish(task, data)
         }
-        task.worker.onerror = () =>
-          finish(task, { error: '内核启动或计算失败，请检查浏览器的 WebAssembly 支持。' })
-        task.worker.postMessage({ sketch, thickness, radius, packed, ...features }, [packed.buffer])
+        task.worker.onerror = () => finish(task, { error: '内核启动或计算失败，请检查安装文件与运行环境。' })
+        task.worker.postMessage(
+          { sketch, thickness, radius, packed: window.desktop ? null : packed, ...features },
+          window.desktop ? [] : [packed.buffer],
+        )
       } catch {
-        finish(task, { error: '请检查内核文件版本和浏览器的 Worker 支持。' })
+        finish(task, { error: '请检查内核文件与应用版本。' })
       }
     }
     task.timer = setTimeout(() => finish(task, { error: '计算超时，已终止本次任务。' }), 45000)
-    document.head.append(loader)
+    if (window.desktop) queueMicrotask(() => loader.onload())
+    else document.head.append(loader)
     if (!staged) update()
     refresh()
     return task

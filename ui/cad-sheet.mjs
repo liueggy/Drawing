@@ -1,3 +1,4 @@
+import { machiningNote } from './catalog.mjs'
 import { rules, scales } from './rules.mjs'
 import simplify from 'simplify-js'
 import { DxfWriter, Units, point3d } from '@tarikjabiri/dxf'
@@ -197,7 +198,8 @@ function trace(data, dx, dy, k, emit) {
   }
   flush()
 }
-export function cadSheet(paths, bounds, title, count, src, settings, holes = []) {
+export function cadSheet(paths, bounds, title, count, src, settings, holes = [], model = null) {
+  const note = machiningNote(model)
   const spec = rules(settings)
   const d = writer(),
     svg = [],
@@ -326,7 +328,7 @@ export function cadSheet(paths, bounds, title, count, src, settings, holes = [])
         span = label.length * 1.7
       const radius = (k * hole.diameter) / 2
       // Keep IDs off the centre lines, extension lines and adjacent holes.
-      const inset = radius > Math.hypot(span + 1, 4)
+      const inset = !note && radius > Math.hypot(span + 1, 4)
       const side = inset ? 0.9 : Math.max(arm, radius) + 0.7
       const dx = hole.x > w / 2 ? -1 : 1,
         dy = hole.y > h / 2 ? -1 : 1
@@ -466,6 +468,9 @@ export function cadSheet(paths, bounds, title, count, src, settings, holes = [])
       dim(x + k * a.x, y0 + k * a.y, n, axis, offset, [a.id, end.id])
     }
   }
+  if (note && y - b >= 6 && r - l >= note.length * 1.52) {
+    emit('TABLE', ['T', l + 2, b + 1.5, 2.45, note])
+  }
   const vb = [left - 5, -top - 5, right - left + 10, top - bottom + 10].join(' ')
   const xml =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' +
@@ -476,6 +481,7 @@ export function cadSheet(paths, bounds, title, count, src, settings, holes = [])
   return {
     scale,
     dimensions,
+    note,
     dxf: new Blob([d.stringify()], { type: 'application/dxf' }),
     sheet: new Blob([xml], { type: 'image/svg+xml' }),
   }

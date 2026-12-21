@@ -70,6 +70,8 @@ const compressed = gzipSync(read(fileURLToPath(import.meta.resolve('replicad-ope
   level: 9,
 })
 const source = worker.outputFiles[0].text
+write('dist/worker.js',source)
+write('dist/kernel.wasm.gz',compressed)
 write(
   'dist/Drawing-OCCT.js',
   `/* Replicad + Open CASCADE. See OCCT-NOTICES.txt. */

@@ -1,5 +1,7 @@
 # 将 Agent 接到 Drawing
 
+桌面版可以直接在齿轮菜单配置并确认 Chat Completions 服务，无需启动 Python。详见 [桌面指南](DESKTOP.md)。以下开发接口和 Python 适配示例供二次开发使用。
+
 ## 零件与装配
 
 完整版的 DrawingCAD.run 接受 drawing.model/1 参数。对话中 document 为 model 时请返回完整的 model、单个 action 或 OpenUI 的 ui。选中实例的下标从零开始，未选中时为 null。详见 [建模接口和示例](MODEL.md)。

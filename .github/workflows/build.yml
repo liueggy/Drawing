@@ -36,7 +36,7 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: node --test tests/solid.mjs tests/model.mjs tests/station.mjs tests/mates.mjs
+      - run: node --test tests/solid.mjs tests/model.mjs tests/station.mjs tests/mates.mjs tests/desktop.mjs
       - run: cargo build --locked --release
       - uses: actions/setup-python@v6
         with:
