@@ -3,3 +3,12 @@
 /node_modules/
 __pycache__/
 /native/target/
+
+# Local settings, diagnostic logs and project recovery files
+.env
+.env.*
+!.env.example
+*.log
+approved.drawingcad
+last-sketch.json
+.ruff_cache/
