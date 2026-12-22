@@ -1,7 +1,7 @@
 <p align="center">
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/drawing.png">
-  <img width="100%" src="docs/images/drawing.gif" alt="Drawing 图灵 · 智能 CAD 工作台。双导杆平口钳的钳口随调节轴移动，随后分解展示五个零件。">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/linear-stage.png">
+  <img width="100%" src="docs/images/linear-stage.gif" alt="Drawing 图灵 · 智能 CAD 工作台。精密丝杆定位滑台回转观察、70 mm 往复位移、20 个实例分解与复位。">
 </picture>
 </p>
 
@@ -13,6 +13,12 @@
 </p>
 
 <p align="center">用文字或参考图向 Agent 描述设计，在画布上微调尺寸，确认后整套出图。</p>
+
+### 交互装配　精密丝杆定位滑台
+
+11 种零件、20 个实例，包含底板、导轨端座、直线轴套、丝杆螺母、载物板和紧固件。拖动运动进度观察 70 mm 往复行程，分解装配、旋转观察并复位。
+
+[可编辑工程](examples/projects/linear-stage.drawingcad) · [离线交互预览（下载 HTML 后在浏览器打开）](docs/demo/linear-stage.html) · [整套出图包](examples/linear-stage.zip)
 
 ### 对话建模　「把支柱加高到 46 mm」
 
@@ -26,11 +32,11 @@
 
 ![左侧是分层草图，右侧是按同一轮廓拉伸的 120 × 70 × 6 mm 面板](docs/images/profile.png)
 
-### 整套出图　一个装配体，五张图纸
+### 整套出图　一个装配体，十二张图纸
 
-[双导杆平口钳](examples/projects/vise.drawingcad)的两根导杆共用一张零件图。一次导出[总装图](examples/vise.pdf)、四张单件图和物料清单。
+以滑台装配为例，重复使用的螺钉、导杆和轴套各自共用一张零件图。一次导出[总装图](examples/linear-stage.pdf)、11 张单件图、BOM 及配套 CAD 文件。
 
-[![双导杆平口钳工程图，含俯视、正视、侧视、轴测视图和外形尺寸。点击打开 A4 矢量 PDF](docs/images/sheet.png)](examples/vise.pdf)
+[![精密丝杆定位滑台总装工程图，含俯视、正视、侧视、轴测视图与总体尺寸。点击打开 A4 矢量 PDF](docs/images/linear-stage-sheet.png)](examples/linear-stage.pdf)
 
 <p align="center">
   <strong>STEP　·　STL　·　DXF　·　SVG　·　PDF　·　BOM</strong>
