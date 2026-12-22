@@ -66,6 +66,7 @@ struct Pose {
     pivot: Point,
     travel: Point,
     explode: Point,
+    explode_path: Vec<Point>,
     axis: u8,
     angle: f32,
 }
@@ -78,11 +79,22 @@ impl Pose {
             _ => [x * c - y * s, x * s + y * c, z],
         }
     }
+    fn explosion_offset(&self, progress: f32) -> Point {
+        let t = progress.clamp(0., 1.);
+        if self.explode_path.len() < 2 {
+            return self.explode.map(|x| x * t);
+        }
+        let u = t * (self.explode_path.len() - 1) as f32;
+        let i = (u as usize).min(self.explode_path.len() - 2);
+        let f = u - i as f32;
+        std::array::from_fn(|j| {
+            self.explode_path[i][j] + f * (self.explode_path[i + 1][j] - self.explode_path[i][j])
+        })
+    }
     fn point(&self, p: Point, cam: Camera) -> Point {
         let p = self.turn(std::array::from_fn(|i| p[i] - self.pivot[i]), cam.time);
-        std::array::from_fn(|i| {
-            p[i] + self.pivot[i] + self.travel[i] * cam.time + self.explode[i] * cam.explode
-        })
+        let offset = self.explosion_offset(cam.explode);
+        std::array::from_fn(|i| p[i] + self.pivot[i] + self.travel[i] * cam.time + offset[i])
     }
 }
 fn vector(v: &Value) -> Point {
@@ -108,6 +120,20 @@ impl Mesh {
             #[cfg(feature = "gpu-viewport")]
             gpu: Default::default(),
         })
+    }
+    fn view_span(&self, cam: Camera) -> f32 {
+        if cam.explode == 0. || !self.poses.iter().any(|p| p.explode_path.len() >= 2) {
+            return self.span;
+        }
+        let max_offset = self
+            .poses
+            .iter()
+            .map(|pose| {
+                let v = pose.explosion_offset(cam.explode);
+                dot(v, v).sqrt()
+            })
+            .fold(0., f32::max);
+        self.span + 1.5 * max_offset
     }
     pub(crate) fn pixels(&self, camera: Camera, settled: bool) -> Result<Vec<u8>, String> {
         let mut bitmap = render_frame(self, camera, RASTER_W, RASTER_H, settled)?;
@@ -257,6 +283,10 @@ fn assembly(root: &Path, model: &Value, report: &Value) -> Option<(Vec<Face>, Ve
             pivot: vector(&track["pivot"]),
             travel: vector(&track["travel"]),
             explode: vector(&instance["explode"]),
+            explode_path: instance["explodePath"]
+                .as_array()
+                .map(|p| p.iter().map(vector).collect())
+                .unwrap_or_default(),
             axis: track["axis"]
                 .as_str()
                 .and_then(|s| s.bytes().next())
@@ -366,7 +396,7 @@ fn projector(mesh: &Mesh, cam: Camera, w: usize, h: usize) -> impl Fn(Point) -> 
     let (s, c) = cam.yaw.sin_cos();
     let (u, v) = cam.pitch.sin_cos();
     let basis = [[c, s, 0.], [-s * u, c * u, v], [s * v, -c * v, u]];
-    let zoom = (w as f32).min(h as f32 * 1.42) * cam.zoom / (1.24 * mesh.span);
+    let zoom = (w as f32).min(h as f32 * 1.42) * cam.zoom / (1.24 * mesh.view_span(cam));
     move |p: Point| {
         let p = std::array::from_fn(|i| p[i] - mesh.center[i]);
         [

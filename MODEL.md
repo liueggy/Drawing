@@ -116,3 +116,7 @@ console.log(report.first, report.worst, report.unchecked)
 ## 独立回读
 
 在装有 CadQuery 和 ezdxf 的 Python 环境运行 `python scripts/verify_cad.py vise-output`，可以对命令行样件做独立回读。脚本按报告检查零件数量、实体有效性、各实体体积、整体包围盒、毫米单位和 DXF 审计结果。对静态无干涉且检查完整的输出，还会重新做逐对实体求交。对 0.11 的图纸还会重新生成标注，检查横竖方向与换算后的数值，并逐轴比对 STEP 的实际尺寸。也可以直接运行 `python scripts/verify_cad.py Drawing-CAD.zip` 复核工作台的交付包。脚本从 ZIP 读取检查报告、STEP 和 DXF，每项限 128 MiB。离线工作台无需安装这些 Python 包。
+
+### Sequential explosion paths
+
+`instances[].explodePath` accepts 2–64 world-space offset vectors, starting at `[0,0,0]`. Waypoints are equally spaced in normalized explosion progress and are linearly interpolated. The path overrides `explode`; existing models without a path retain linear offsets. Use the same number of waypoints for coordinated disassembly; temporarily hold stationary parts by repeating offsets. Paths describe visual disassembly, not a general collision-free path planner. Motion and explosion are separate modes.

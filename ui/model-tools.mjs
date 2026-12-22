@@ -11,6 +11,7 @@ export const tools = {
       axis: 'X|Y|Z',
       angle: 'degrees',
       explode: 'optional [dx,dy,dz] for display',
+      explodePath: 'optional equal-interval world offsets [[0,0,0],...], 2–64 waypoints; overrides explode for sequential separation',
     },
   ],
   features:

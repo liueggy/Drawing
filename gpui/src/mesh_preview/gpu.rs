@@ -26,7 +26,7 @@ fn vec(p: Point) -> Vec3 {
 // Match the existing orthographic camera *exactly*, including the image-fit and picking mapping.
 // Both viewports use the 800:576 aspect, and the output is rendered at 1.5x that resolution.
 fn camera(mesh: &Mesh, c: Camera) -> ViewCamera {
-    let scale = (RASTER_W as f32).min(RASTER_H as f32 * 1.42) * c.zoom / (1.24 * mesh.span);
+    let scale = (RASTER_W as f32).min(RASTER_H as f32 * 1.42) * c.zoom / (1.24 * mesh.view_span(c));
     let hh = RASTER_H as f64 / (2.0 * scale as f64);
     let mut cam = ViewCamera {
         target: vec(mesh.center),
@@ -69,7 +69,11 @@ fn scene(mesh: &Mesh, selected: Option<usize>) -> Result<Scene, String> {
                 length(sub(p, pose.pivot))
                     + length(sub(pose.pivot, mesh.center))
                     + length(pose.travel)
-                    + length(pose.explode)
+                    + pose
+                        .explode_path
+                        .iter()
+                        .map(|p| length(*p))
+                        .fold(length(pose.explode), f64::max)
             } else {
                 length(sub(p, mesh.center))
             };
@@ -254,6 +258,7 @@ mod tests {
                 pivot: [1., 2., 3.],
                 travel: [1., 2., 3.],
                 explode: [-2., 0., 2.],
+                explode_path: vec![[0., 0., 0.], [0., 0., 2.], [-2., 0., 2.]],
                 axis: b'Z',
                 angle: 1.2,
             }],
@@ -279,6 +284,16 @@ mod tests {
                 assert!((y / H as f64 - q[1] as f64 / RASTER_H as f64).abs() < 1e-5);
             }
         }
+    }
+    #[test]
+    fn staged_explosion_follows_waypoints() {
+        let mesh = sample();
+        let p = &mesh.poses[0];
+        assert_eq!(p.explosion_offset(0.), [0., 0., 0.]);
+        assert_eq!(p.explosion_offset(0.25), [0., 0., 1.]);
+        assert_eq!(p.explosion_offset(0.5), [0., 0., 2.]);
+        assert_eq!(p.explosion_offset(0.75), [-1., 0., 2.]);
+        assert_eq!(p.explosion_offset(1.), [-2., 0., 2.]);
     }
     #[test]
     fn motion_table_matches_cpu_instance_transform() {

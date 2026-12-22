@@ -209,7 +209,11 @@ export function buildModel(oc, model, report = () => {}, options = {}) {
   if (model.mates !== undefined) validateMates(model.mates, instances.length)
   if (model.motion !== undefined) validateMotion(model.motion, instances.length)
   for (const item of instances) {
-    fields(item, 'part at angle axis explode')
+    fields(item, 'part at angle axis explode explodePath')
+    if (item.explodePath !== undefined) {
+      const path = item.explodePath
+      ok(Array.isArray(path) && path.length >= 2 && path.length <= 64 && path.every((p) => list(p, 3)) && path[0].every((x) => x === 0), 'Invalid explosion waypoints')
+    }
     pose(item)
     ok(typeof item.part === 'string' && list(item.explode ?? [0, 0, 0], 3), '实例引用或分解偏移无效')
   }

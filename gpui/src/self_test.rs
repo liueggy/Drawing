@@ -54,6 +54,34 @@ pub fn run() -> Result<(), String> {
     if initial == orbit || orbit == exploded {
         return Err("旋转、缩放或分解没有改变视口。".into());
     }
+    // Staged paths survive the worker and produce distinct intermediate/final previews.
+    let mut staged = vise.document.project.clone();
+    staged["model"]["instances"][1]["explodePath"] = json!([[0, 0, 0], [0, 0, 30], [35, 0, 30]]);
+    let stage_dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let stage_path = stage_dir.path().join("stage.drawingcad");
+    fs::write(
+        &stage_path,
+        serde_json::to_vec(&staged).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    let staged_doc = service.open(&stage_path)?;
+    let staged_mesh = staged_doc.mesh.as_ref().ok_or("Missing staged mesh")?;
+    if staged_doc.document.project["model"]["instances"][1]["explodePath"]
+        != staged["model"]["instances"][1]["explodePath"]
+    {
+        return Err("Staged explosion path lost during worker round trip".into());
+    }
+    let mut stage_view = Camera::new(Angle::Iso);
+    let zero = staged_mesh.preview(stage_view)?;
+    stage_view.explode = 0.5;
+    let midway = staged_mesh.preview(stage_view)?;
+    stage_view.explode = 1.;
+    let final_stage = staged_mesh.preview(stage_view)?;
+    if zero == midway || midway == final_stage {
+        return Err("Staged explosion poses were not rendered".into());
+    }
+    #[cfg(feature = "gpu-viewport")]
+    staged_mesh.validate_gpu_mapping()?;
     let part = service
         .run_request(json!({"project":vise.document.project,"selection":2,"text":"单件出图"}))?;
     if part.document.scene.instances.len() != 1 {

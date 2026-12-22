@@ -189,7 +189,7 @@ export function createDesk({ solid, save }) {
     $('cad2d').classList.toggle('active', isSheet)
     $('cad2d').disabled = locked || !result?.sheet
     $('cad3d').disabled = locked || !result
-    $('modelExplode').hidden = isSheet || !result?.model.instances.some((i) => i.explode)
+    $('modelExplode').hidden = isSheet || !result?.model.instances.some((i) => i.explode || i.explodePath)
     $('modelExplode').classList.toggle('active', exploded)
     $('cadDefault').hidden = !result?.template
     $('cadStage').classList.toggle('computing', working)

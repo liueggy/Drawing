@@ -194,7 +194,13 @@ def check(browser, name, folder):
     q("#undo").click()
     expect(q("#checkedSolid")).to_be_hidden()
     assert js("DrawingAgent.inspect().entities") == original["entities"]
-    ring = q('#sketch circle[data-idx="1"]').first.bounding_box()
+    # Undo restores the geometry, not necessarily the active review view.
+    # Explicitly return to the sketch and wait for its hit-test geometry.
+    q("#sketchTab").click()
+    ring_locator = q('#sketch circle[data-idx="1"]').first
+    expect(ring_locator).to_be_visible()
+    ring = ring_locator.bounding_box()
+    assert ring is not None, "Sketch ring has no clickable bounds after returning to sketch"
     page.mouse.click(ring['x']+ring['width']/2,ring['y'])
     expect(q("#selectedBore")).to_be_visible()
     q("#selectedBore").click()

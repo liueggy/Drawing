@@ -60,13 +60,23 @@ pub struct Instance {
     part: usize,
     base: Mat4,
     explode: Vec3,
+    explode_path: Vec<Vec3>,
     track: Value,
 }
 impl Instance {
+    fn explosion_offset(&self, progress: f32) -> Vec3 {
+        let t = progress.clamp(0., 1.);
+        if self.explode_path.len() < 2 {
+            return self.explode * t;
+        }
+        let u = t * (self.explode_path.len() - 1) as f32;
+        let i = (u as usize).min(self.explode_path.len() - 2);
+        self.explode_path[i].lerp(self.explode_path[i + 1], u - i as f32)
+    }
     fn pose(&self, cam: &Camera) -> Mat4 {
         let pivot = vec3(&self.track["pivot"]);
         Mat4::from_translation(
-            pivot + self.explode * cam.explode + vec3(&self.track["travel"]) * cam.time,
+            pivot + self.explosion_offset(cam.explode) + vec3(&self.track["travel"]) * cam.time,
         ) * rotation(&self.track, cam.time)
             * Mat4::from_translation(-pivot)
             * self.base
@@ -112,6 +122,10 @@ impl Scene {
                 name: bom[part]["name"].as_str().unwrap_or_default().to_string(),
                 base: Mat4::from_translation(vec3(&v["at"])) * rotation(v, 1.),
                 explode: vec3(&v["explode"]),
+                explode_path: v["explodePath"]
+                    .as_array()
+                    .map(|p| p.iter().map(vec3).collect())
+                    .unwrap_or_default(),
                 track,
             });
         }
@@ -125,7 +139,9 @@ impl Scene {
         })
     }
     pub fn can_explode(&self) -> bool {
-        self.instances.iter().any(|x| x.explode != Vec3::ZERO)
+        self.instances
+            .iter()
+            .any(|x| x.explode != Vec3::ZERO || x.explode_path.iter().any(|p| *p != Vec3::ZERO))
     }
 }
 pub struct Camera {
@@ -198,7 +214,16 @@ impl Camera {
         ) * Mat4::from_translation(-scene.center);
         let w = rect.width();
         let h = rect.height();
-        let k = scene.span * 0.62 / self.zoom / w.min(h * 1.42);
+        let k = (scene.span
+            + 1.5
+                * scene
+                    .instances
+                    .iter()
+                    .map(|i| i.explosion_offset(self.explode).length())
+                    .fold(0., f32::max))
+            * 0.62
+            / self.zoom
+            / w.min(h * 1.42);
         let proj = Mat4::from_translation(Vec3::new(2. * self.pan.x / w, -2. * self.pan.y / h, 0.))
             * Mat4::orthographic_rh_gl(
                 -k * w,

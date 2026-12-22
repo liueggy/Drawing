@@ -77,6 +77,12 @@ export function modelView(host, instances, onPick) {
     }
     draw()
   }
+  function explosionOffset(item) {
+    const p = item.explodePath
+    if (!p || p.length < 2) return (item.explode || [0, 0, 0]).map((x) => x * level)
+    const u = level * (p.length - 1), i = Math.min(Math.floor(u), p.length - 2), f = u - i
+    return p[i].map((x, j) => x + f * (p[i + 1][j] - x))
+  }
   function layout() {
     if (!objects.length) return
     root.scale.setScalar(1)
@@ -85,10 +91,13 @@ export function modelView(host, instances, onPick) {
       const item = instances[mesh.userData.index]
       mesh.position
         .set(...(item.at || [0, 0, 0]))
-        .addScaledVector(new T.Vector3(...(item.explode || [0, 0, 0])), level)
+        .add(new T.Vector3(...explosionOffset(item)))
     }
+    root.position.set(0, 0, 0)
+    root.scale.setScalar(1)
+    root.updateMatrixWorld(true)
     const box = new T.Box3().setFromObject(root)
-    const radius = box.getBoundingSphere(new T.Sphere()).radius
+    const radius = Math.max(box.getBoundingSphere(new T.Sphere()).radius, 1e-6)
     root.position.copy(box.getCenter(new T.Vector3())).multiplyScalar(-1 / radius)
     root.scale.setScalar(1 / radius)
     draw()
@@ -162,7 +171,7 @@ export function modelView(host, instances, onPick) {
       const from = level,
         start = performance.now()
       const tick = (now) => {
-        const amount = reduced() ? 1 : Math.min(1, Math.max(0, (now - start) / 420))
+        const amount = reduced() ? 1 : Math.min(1, Math.max(0, (now - start) / (instances.some((i) => i.explodePath) ? 4500 : 420)))
         level = from + (value - from) * (1 - (1 - amount) ** 3)
         layout()
         if (amount < 1) frame = requestAnimationFrame(tick)

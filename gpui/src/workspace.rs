@@ -2039,7 +2039,13 @@ impl Workspace {
                         .into_iter()
                         .flatten()
                         .any(|v| {
-                            v["explode"]
+                            v["explodePath"].as_array().is_some_and(|p| {
+                                p.iter().any(|v| {
+                                    v.as_array().is_some_and(|c| {
+                                        c.iter().any(|x| x.as_f64().unwrap_or(0.) != 0.)
+                                    })
+                                })
+                            }) || v["explode"]
                                 .as_array()
                                 .into_iter()
                                 .flatten()
