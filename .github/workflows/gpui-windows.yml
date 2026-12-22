@@ -1,0 +1,34 @@
+name: Drawing Windows
+on:
+  push:
+    paths: ['gpui/**', 'native/**', 'src/**', 'ui/**', 'scripts/**', 'desktop/**', 'Cargo.toml', 'Cargo.lock', 'package*.json', '.github/workflows/gpui-windows.yml']
+  pull_request:
+    paths: ['gpui/**', 'native/**', 'src/**', 'ui/**', 'scripts/**', 'desktop/**', 'Cargo.toml', 'Cargo.lock', 'package*.json', '.github/workflows/gpui-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Pinned Rust
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt
+      - name: Build and validate portable application
+        shell: pwsh
+        run: |
+          $install=Join-Path $env:RUNNER_TEMP 'Drawing'
+          & .\gpui\build-windows.ps1 -InstallDir $install
+          python scripts/gpui_agent_check.py (Join-Path $install 'runtime') (Join-Path $install 'Drawing.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'Agent integration test failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Drawing-Windows-x64
+          path: ${{ runner.temp }}/Drawing/
+          if-no-files-found: error

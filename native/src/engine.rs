@@ -10,10 +10,25 @@ use std::{
 use tempfile::TempDir;
 pub type Result<T> = std::result::Result<T, String>;
 pub fn home() -> PathBuf {
-    directories::ProjectDirs::from("org", "Drawing", "DrawingNative")
-        .expect("profile")
-        .data_local_dir()
-        .to_owned()
+    // An opt-in scratch profile lets UI and CAD checks leave the active sketch untouched.
+    if env!("CARGO_PKG_NAME") == "drawing-gpui"
+        && let Some(path) = std::env::var_os("DRAWING_GPUI_PROFILE").map(PathBuf::from)
+        && path.is_absolute()
+    {
+        return path;
+    }
+    directories::ProjectDirs::from(
+        "org",
+        "Drawing",
+        if env!("CARGO_PKG_NAME") == "drawing-gpui" {
+            "DrawingGPUI"
+        } else {
+            "DrawingNative"
+        },
+    )
+    .expect("profile")
+    .data_local_dir()
+    .to_owned()
 }
 pub fn log(event: &'static str, ms: u128) {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -43,7 +58,9 @@ pub fn root() -> PathBuf {
         .parent()
         .unwrap()
         .to_owned();
-    if dir.join("worker.cjs").exists() {
+    if env!("CARGO_PKG_NAME") == "drawing-gpui" && dir.join("runtime/worker.cjs").is_file() {
+        dir.join("runtime")
+    } else if dir.join("worker.cjs").exists() {
         dir
     } else {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../dist/native")
@@ -157,7 +174,18 @@ impl Job {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x08000000);
         }
+        // Respect the user's configured HTTP(S) proxy for remote HTTPS APIs. Local model
+        // endpoints stay local; never forward a loopback request or credential to a proxy.
+        let bypass = ["NO_PROXY", "no_proxy"]
+            .iter()
+            .filter_map(|k| std::env::var(k).ok())
+            .collect::<Vec<_>>()
+            .join(",");
+        let bypass = format!("{bypass},localhost,127.0.0.1,[::1],::1");
         let mut child = cmd
+            .env("NODE_USE_ENV_PROXY", "1")
+            .env("NO_PROXY", &bypass)
+            .env("no_proxy", &bypass)
             .env_remove("NODE_OPTIONS")
             .env_remove("NODE_PATH")
             .current_dir(work.path())
@@ -232,6 +260,7 @@ pub fn restore() -> PathBuf {
     home().join("approved.drawingcad")
 }
 pub fn approve(project: &Value) -> Result<()> {
+    fs::create_dir_all(home()).map_err(|_| "无法创建恢复目录")?;
     let mut temp = tempfile::NamedTempFile::new_in(home()).map_err(|_| "无法创建恢复文件")?;
     temp.write_all(project.to_string().as_bytes())
         .map_err(|_| "无法保存项目")?;

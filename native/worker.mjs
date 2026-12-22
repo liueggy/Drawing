@@ -61,9 +61,18 @@ async function run() {
   let input = ''
   process.stdin.setEncoding('utf8')
   for await (const chunk of process.stdin) input += chunk
-  const { project, text, selection, config, image, answerTo, measured, batchPart, extrusion, sketchChat } =
-    JSON.parse(input)
+  const request = JSON.parse(input)
   input = ''
+  // Discovery is a read-only request to the explicitly supplied provider: no CAD, photo or
+  // project context is included, and provider bodies/errors never expose a key in the UI.
+  if (request.discover) {
+    let result
+    try { result = await agent.models(request.discover, AbortSignal.timeout(15000)) }
+    catch (error) { throw Error(agent.explain(error)) }
+    writeFileSync('card.json', JSON.stringify(result))
+    return
+  }
+  const { project, text, selection, config, image, referenceInstruction, answerTo, measured, batchPart, extrusion, sketchChat } = request
   let { model, template = null } = project
   let source = project.source
   if (extrusion) {
@@ -95,11 +104,11 @@ async function run() {
                 blocked: sketchChat.blocked,
                 extrude: sketchChat.params,
               }
-            : { document: 'model', text, model, selection, tools, image, answerTo, ...measured },
+            : { document: 'model', text, model, selection, tools, image, referenceInstruction, answerTo, ...measured },
           AbortSignal.timeout(60000),
         )
-      } catch {
-        throw Error('Agent 未返回有效方案。请检查接口地址、凭据、模型和网络。')
+      } catch (error) {
+        throw Error(agent.explain(error))
       }
       reply = String(response.reply || '').slice(0, 600)
       if (response.ui) {

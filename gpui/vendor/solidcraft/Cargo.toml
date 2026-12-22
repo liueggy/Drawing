@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+members = ["crates/viewport", "crates/viewport-gpu", "crates/color"]
+exclude = ["solidcore"]
+
+[workspace.package]
+version = "0.66.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+authors = ["SolidCraft contributors"]
+repository = "https://github.com/bherbruck/solidcraft"
+
+[workspace.dependencies]
+solidcraft-viewport = { path = "crates/viewport" }
+solidcraft-color = { path = "crates/color" }
+cad-values = { path = "solidcore/crates/cad-values" }
+cad-geom = { path = "solidcore/crates/cad-geom" }
+cad-mesh = { path = "solidcore/crates/cad-mesh" }
+log = "0.4"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+thiserror = "2"
+image = { version = "0.25", default-features = false, features = ["png", "hdr"] }
+wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
+naga = { version = "30", default-features = false }
+pollster = "0.4"
+
+[workspace.lints.rust]
+unsafe_code = "warn"

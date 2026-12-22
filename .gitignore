@@ -12,3 +12,6 @@ __pycache__/
 approved.drawingcad
 last-sketch.json
 .ruff_cache/
+
+# Local provider preferences must never be committed
+agent-provider.json

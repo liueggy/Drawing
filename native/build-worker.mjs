@@ -16,7 +16,8 @@ await build({
 })
 copyFileSync(req.resolve('replicad-opencascadejs'), dest + 'replicad_single.cjs')
 copyFileSync(req.resolve('replicad-opencascadejs/wasm'), dest + 'replicad_single.wasm')
-const prompt = readFileSync('scripts/desktop_agent.py', 'utf8').split('SYSTEM = """')[1]
+const prompt = readFileSync('scripts/desktop_agent.py', 'utf8').split('SYSTEM = """')[1]?.split('"""')[0]
+if (!prompt) throw Error('Agent system prompt missing')
 
 writeFileSync(dest + 'prompt.txt', prompt)
 copyFileSync(new URL(import.meta.resolve('replicad-opencascadejs')), dest + 'replicad_single.js')

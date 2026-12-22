@@ -1,88 +1,71 @@
 <div align="center">
-  <img src="assets/Drawing.png" width="84" alt="图灵应用图标">
+  <img src="assets/Drawing.png" width="84" alt="Drawing 图标">
   <h1>Drawing · 图灵</h1>
-  <p><strong>面向机械设计的原生桌面 CAD 工作台</strong></p>
-  <p>0.14.0 测试版 · Windows x64 / Linux x64 · Rust + Open CASCADE</p>
-  <p><a href="native/README.md">安装与使用</a> · <a href="examples/vise.pdf">查看工程图</a> · <a href="#从源码运行">从源码运行</a></p>
+  <p><strong>面向实际设计流程的智能原生 CAD 工作台</strong></p>
+  <p>Windows x64 · 0.15.0 · Rust / GPUI Kit / Open CASCADE / SolidCraft GPU 视口</p>
 </div>
 
-在左侧描述零件，或在右侧点选要修改的对象。Agent 提出草案，你可以检查尺寸、微调参数、放弃修改或采纳结果，再从同一份模型生成工程图。
+Drawing 将设计对话、参数化三维建模、二维草图、装配检查与工程图出图放在同一个原生桌面工作台中。图片与自然语言形成可审核的建模草案，实际实体构造、测量与文件导出由本地 CAD 引擎完成。
 
-![双导杆平口钳装配体，左侧是设计助手和零件清单，右侧是三维视图、运动与分解控件](docs/images/workbench.png)
+## 安装与使用
 
-## 第一次试用
+在 [GitHub Actions 的 Windows 构建](https://github.com/liueggy/Drawing/actions/workflows/gpui-windows.yml) 中选择已成功的构建并下载 Windows x64 工件，解压完整目录后启动 **Drawing.exe**。请保留同目录的 `runtime/` 和 `licenses/`。运行便携版不需要安装 Visual Studio、Rust 或 Node.js。
 
-安装包自带建模内核和运行环境。首次启动后，点击设计助手旁的齿轮，选择 **运行离线自检**。通过后，可在本地模式直接发送下面的指令，无需 API 密钥。
+首次启动为干净工作区，不包含自动生成的示例模型；若有最近采纳的工程，则恢复该工程。
 
-```text
-安装板 120×80×8，孔距 96×56，孔径 6.5，圆角 5
-```
+1. 点击左侧设计助手的 **Agent 设置**，填写 OpenAI 兼容 API 地址及 Key，点击「拉取模型」，搜索选择模型或手动填写模型 ID，再启用 Agent。
+2. 输入设计要求，并提供关键尺寸。也可添加 JPG、PNG、WebP 图片作为参考，选择「新建模型」或「修改当前」。模型须支持视觉输入。
+3. 检查生成的草案、零件尺寸及干涉提示。通过「参数」精确编辑；确认后点击「采纳草案」。
+4. 使用「保存」将可编辑工程保存为 `.drawingcad`；通过「工程图」检查投影、尺寸与图框。选择「导出」或「整套出图」生成对应文件。
 
-1. **检查草案**。拖动旋转模型，切换到「工程图」，核对外形、孔位和板厚。所有长度均以毫米计。
-2. **调整尺寸**。发送「长度改为 126 mm」，或点「微调」修改参数。检查新边距，满意后点「采纳」。
-3. **交付文件**。点「导出」保存可重开的 `.drawingcad` 项目和交换文件。只需纸质图纸时，点「PDF / 打印」，在系统阅读器中按实际大小打印。
+草图编辑、打开工程、参数修改与文件导出使用本地 CAD 工作流，不要求配置模型服务。
 
-想试装配体？打开[双导杆平口钳](examples/vise.json)，采纳后点「整套出图」。两个导杆共用一种零件定义，5 个实例会生成 1 张总装图和 4 张单件图。后台出图时仍可操作前台模型。可对照[实测总装图 PDF](examples/vise.pdf)检查结果。
+## 功能
 
-## 从草图到工程图
-
-![草图编辑器中的面板、开窗、孔位以及辅助线，左侧可设置厚度、圆角、倒角和沉孔](docs/images/sketch.png)
-
-| 工作环节 | 可用功能 | 示例 |
-| --- | --- | --- |
-| 二维草图 | 直线、矩形、圆、网格吸附、分层和数值编辑 | [面板草图](examples/panel.drawing) |
-| 三维零件 | 闭合轮廓拉伸、开孔、开窗、倒角、圆角和沉孔 | [轴承座](examples/bearing.json) |
-| 多件装配 | 选中实例、检查静态干涉、预览运动和分解 | [双层支架](examples/stand.json) |
-| 工程制图 | 正交投影、尺寸标注、自定义毫米制 DXF 图框 | [A4 模板](examples/A4.dxf) |
-| 文件交付 | STEP、STL、DXF、SVG、矢量 PDF、整套 ZIP 和 BOM | [导出说明](native/README.md#整套出图) |
-
-草图拉伸使用一个外轮廓。隐藏的外框和开孔仍参与建模，辅助层不参与。运动预览用于观察机构，导出采用静态装配位置。加工前请独立确认尺寸、公差和可制造性。
-
-## 选择工作方式
-
-- **本地模式**支持预设指令、手工草图、建模和出图。项目和恢复副本保存在本机。
-- **模型服务**可在齿轮菜单配置兼容 Chat Completions 的接口。使用支持视觉的模型时可附加 JPEG 图纸或实物照片。请提供已知尺寸作为参照，并逐项复核模型推断的参数。
-- **数据与诊断**。启用外部服务后，发送指令会把相关设计上下文和所附原图发给该服务。密钥只在当前会话使用。日志记录时间、事件与耗时，约 32 KiB 轮换一次，保留一份备份。报告问题时请勿附带项目恢复文件或密钥。
-
-## 从源码运行
-
-以下命令适用于 Debian 13 或 Ubuntu 24.04 的 x86-64 桌面环境，需要 X11 或 XWayland、OpenGL、稳定版 Rust、Node.js 24 和 npm。在仓库根目录执行。
-
-```sh
-sudo apt install build-essential pkg-config python3-fonttools fonts-noto-cjk \
-  libgl1 libegl1 libxkbcommon-x11-0 libxi6 libxcursor1 libxrandr2
-npm ci
-node native/build-worker.mjs
-ln -sf "$(command -v node)" dist/native/node
-python3 native/font.py
-python3 native/sample.py
-cargo build --release --locked --manifest-path native/Cargo.toml
-./native/target/release/drawing-native --self-test
-./native/target/release/drawing-native
-```
-
-开发构建使用本机的 Node.js。发布包将运行环境与应用一起分发。Windows 交叉编译、Linux 打包和依赖版本见[构建指南](native/README.md#从源码构建)。
-
-### 验证修改
-
-```sh
-cargo test --release --locked --manifest-path native/Cargo.toml
-node --test tests/solid.mjs tests/model.mjs tests/mates.mjs
-python3 native/check.py dist/native
-```
-
-集成测试使用本地模拟服务。已安装 CadQuery 和 ezdxf 时，在最后一条命令后加 `--verify`，可独立回读 STEP 和 DXF。也可以用 [verify_cad.py](scripts/verify_cad.py) 检查自己导出的整套 ZIP。
-
-## 代码导航
-
-| 位置 | 职责 |
+| 工作区 | 主要操作 |
 | --- | --- |
-| [native/src](native/src) | Rust 原生界面、OpenGL 视图、任务管理、草图、PDF 和批量导出 |
-| [native/worker.mjs](native/worker.mjs) | 独立 Node.js 工作进程，调用 Replicad 和 Open CASCADE WASM |
-| [src](src) | Rust 草图数据、命令校验与命令行工具 |
-| [ui](ui) | 共享建模、装配、工程图模块和早期界面 |
-| [examples](examples) | 可修改的草图、模型、图框与输出示例 |
+| 三维模型 | 实体建模、孔槽、圆角和倒角；实例选择、参数编辑、装配运动与爆炸视图 |
+| 二维草图 | 直线、矩形、圆、图层、吸附、精确尺寸编辑、撤销和重做、参数化拉伸 |
+| 工程图 | 消隐投影、尺寸标注、DXF 图框、矢量 PDF、装配图及单件图 |
+| 文件 | 可编辑 `.drawingcad` 工程、STEP、STL、DXF、SVG、孔表、BOM 和整套出图 ZIP |
+| Agent | OpenAI 兼容 Chat Completions，模型列表发现与搜索，参考图片、多轮尺寸追问、草案审核 |
 
-当前原生应用不依赖 Electron、Chromium 或 WebView。仓库保留[历史版本说明](docs/legacy.md)和旧版实现，供回归测试与兼容性维护使用。
+常用快捷键：`Ctrl+N` 新建，`Ctrl+O` 打开，`Ctrl+S` 保存；设计指令 `Ctrl+Enter` 发送；草图画布 `F2` 编辑尺寸、`Ctrl+Z` 撤销、`Ctrl+Y` 重做。三维画布左键旋转、右键平移、滚轮缩放。
 
-第三方组件及其授权说明见 [THIRD_PARTY.txt](THIRD_PARTY.txt)、[OCCT.md](OCCT.md) 和 [licenses](licenses)。
+GPU 模式采用 SolidCraft v0.66.0 的独立 wgpu 视口，持续 4× MSAA 抗锯齿；无合适硬件时使用明确标记的 CPU 兼容视口。原始 CAD 几何仍使用 OCCT，不受渲染方式影响。
+
+## 配置及数据
+
+图像仅在发送建模指令时提交到用户选择的 API。程序重新编码参考图片以去除文件元数据。拉取模型列表只请求 `/models`，不提交图像、建模指令或工程内容。
+
+Key 默认仅留在本次会话。Windows 可选择「记住 API Key」，使用当前用户的 DPAPI 加密保存。远程接口要求 HTTPS；本机回环接口可用 HTTP，不跟随重定向。工程、导出文件与诊断日志不包含 API Key 或原始参考图。
+
+三维恢复记录保存最近采纳的工程，草图有独立本地恢复记录。重要项目应使用「保存」或「导出」创建独立文件。照片无法提供所有精确尺寸；必要时 Agent 会提出明确的尺寸问题。运动与分解仅用于预览，不改变工程图及导出装配坐标。
+
+## 源码构建与验证
+
+Windows x64 开发环境：Rust 1.100.1、Node.js 24、Visual Studio C++ Build Tools 和 Windows SDK。
+
+```powershell
+rustup toolchain install 1.100.1 --profile minimal --component rustfmt
+& .\gpui\build-windows.ps1 -InstallDir D:\Drawing
+```
+
+可在有显卡的机器上附加 `-VerifyGpu`。Windows 构建脚本将 CAD 运行库和许可证与应用一起打包。详细开发和验证流程见 [GPUI 版说明](gpui/README.md)。
+
+自动化测试包含真实 CAD 实体构建、精确尺寸修改、保存重开、工程图和导出、回环模拟 Agent 测试，以及独立硬件 GPU 测试入口。真实的 API 服务须由使用者提供相应账号和视觉模型；本地模拟测试不消耗在线模型额度。
+
+## 架构与开源许可
+
+| 路径 | 职责 |
+| --- | --- |
+| [gpui/src](gpui/src) | Rust / GPUI Kit 工作台、交互、Agent 配置、视口适配 |
+| [gpui/vendor/solidcraft](gpui/vendor/solidcraft/UPSTREAM.md) | 固定版本的 SolidCraft 独立视口及上游许可 |
+| [native/worker.mjs](native/worker.mjs) | 本地 Node.js CAD worker，Replicad / Open CASCADE WASM |
+| [src](src) | Rust 草图、约束与校验 |
+| [ui](ui) | 模型、装配、投影和工程图数据逻辑 |
+| [scripts](scripts) | 测试、构建与独立工程文件校验 |
+
+旧版 Native 和 Web 实现仍保留在仓库供历史维护，当前 Windows 工作台以 GPUI 版为主。原示例文件只作为开发与回归测试资料，不作为正式应用的启动内容。
+
+第三方许可与归属：[THIRD_PARTY.txt](THIRD_PARTY.txt)、[OCCT.md](OCCT.md)、[SolidCraft 上游说明](gpui/vendor/solidcraft/UPSTREAM.md)、[licenses](licenses)。
