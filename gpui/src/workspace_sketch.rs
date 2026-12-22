@@ -315,12 +315,11 @@ impl Workspace {
                     .items_center()
                     .min_w_0()
                     .gap_3()
-                    .child(img(self.logo.clone()).size_8().flex_shrink_0())
                     .child(
                         div()
                             .flex_shrink_0()
                             .font_semibold()
-                            .text_lg()
+                            .text_base()
                             .child("Drawing"),
                     )
                     .child(
@@ -549,8 +548,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .min_h_0()
-            .border_r_1()
-            .border_color(cx.theme().border)
+            .bg(cx.theme().muted)
             .child(
                 div()
                     .p_3()
@@ -560,21 +558,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(Icon::new(IconName::Sparkles).text_color(cx.theme().primary))
-                            .child("草图助手"),
-                    )
-                    .child(
-                        Button::new("sketch-settings")
-                            .ghost()
-                            .icon(IconName::Settings)
-                            .tooltip("设计助手设置")
-                            .on_click(cx.listener(|this, _, win, cx| this.open_settings(win, cx))),
-                    ),
+                    .child(div().flex().items_center().gap_2().child("草图工具")),
             )
             .child(
                 div()
@@ -912,35 +896,14 @@ impl Workspace {
                     .border_b_1()
                     .border_color(cx.theme().border)
                     .child(
-                        Button::new("sketch-tab")
-                            .ghost()
-                            .icon(IconName::Pencil)
-                            .label("草图")
-                            .selected(true),
-                    )
-                    .child(
-                        Button::new("sketch-to-model")
-                            .ghost()
-                            .icon(IconName::Box)
-                            .label("三维模型")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.surface = Surface::Solid;
-                                this.transition += 1;
-                                this.request_frame(cx);
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("sketch-to-sheet")
-                            .ghost()
-                            .icon(IconName::FileText)
-                            .label("工程图")
-                            .disabled(self.current().is_none())
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.surface = Surface::Sheet;
-                                this.transition += 1;
-                                cx.notify();
-                            })),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .px_2()
+                            .font_semibold()
+                            .child(Icon::new(IconName::Pencil))
+                            .child("二维草图"),
                     )
                     .child(div().flex_1())
                     .child(

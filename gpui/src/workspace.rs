@@ -17,7 +17,7 @@ use gpui_kit::{
     base::StyledExt as _,
     component::{
         ActiveTheme, Disableable as _, Icon, Selectable as _, Theme, ThemeMode, WindowExt as _,
-        button::{Button, ButtonVariants as _},
+        button::{Button, ButtonCustomVariant, ButtonRounded, ButtonVariants as _},
         input::{Input, InputEvent, InputState, Textarea, TextareaState},
         slider::{Slider, SliderEvent, SliderState, SliderValue},
         spinner::Spinner,
@@ -28,12 +28,16 @@ use gpui_kit::{
 };
 use serde_json::json;
 use std::{cell::Cell, rc::Rc};
-gpui_kit::actions!(drawing_workbench, [NewProject, OpenProject, SaveProject]);
+gpui_kit::actions!(
+    drawing_workbench,
+    [NewProject, OpenProject, SaveProject, ToggleAssistant]
+);
 pub(crate) fn bind_commands(cx: &mut gpui_kit::App) {
     cx.bind_keys([
         gpui_kit::KeyBinding::new("ctrl-n", NewProject, Some("DrawingWorkbench")),
         gpui_kit::KeyBinding::new("ctrl-o", OpenProject, Some("DrawingWorkbench")),
         gpui_kit::KeyBinding::new("ctrl-s", SaveProject, Some("DrawingWorkbench")),
+        gpui_kit::KeyBinding::new("ctrl-b", ToggleAssistant, Some("DrawingWorkbench")),
     ]);
 }
 
@@ -102,24 +106,35 @@ enum Surface {
     Sketch,
 }
 
+const RAIL_WIDTH: f32 = 64.;
+const ASSISTANT_MIN: f32 = 280.;
+const ASSISTANT_MAX: f32 = 418.;
+
 pub(crate) fn original_theme(cx: &mut gpui_kit::App) {
-    // Drawing 0.14 native palette. Only this theme definition owns literal colors.
+    // Graphite workbench: solid surfaces and one restrained accent; geometry keeps its material colors.
     let color = |c| gpui_kit::rgb(c).into();
     Theme::change(ThemeMode::Light, None, cx);
     Theme::update(cx, |t| {
         t.colors.background = color(0xffffff);
-        t.colors.foreground = color(0x1e2b42);
-        t.colors.muted = color(0xf4f7fc);
-        t.colors.muted_foreground = color(0x62738f);
-        t.colors.border = color(0xdde3ee);
-        t.colors.primary = color(0x385bd5);
+        t.colors.foreground = color(0x25282d);
+        t.colors.muted = color(0xf2f3f5);
+        t.colors.muted_foreground = color(0x696f78);
+        t.colors.border = color(0xdfe2e6);
+        t.colors.primary = color(0x30343b);
         t.colors.primary_foreground = color(0xffffff);
-        t.colors.accent = color(0xe9efff);
-        t.colors.accent_foreground = color(0x385bd5);
-        t.colors.button_primary = color(0x385bd5);
+        t.colors.accent = color(0xe3e6ea);
+        t.colors.accent_foreground = color(0x25282d);
+        t.colors.button_primary = color(0x30343b);
         t.colors.button_primary_foreground = color(0xffffff);
-        t.colors.button_primary_hover = color(0x4266de);
-        t.colors.button_primary_active = color(0x2b4ebe);
+        t.colors.button_primary_hover = color(0x42474f);
+        t.colors.button_primary_active = color(0x23262b);
+        t.colors.sidebar = color(0x202226);
+        t.colors.sidebar_foreground = color(0xf3f4f6);
+        t.colors.sidebar_accent = color(0x363a40);
+        t.colors.sidebar_accent_foreground = color(0xffffff);
+        t.colors.sidebar_primary = color(0x4b5058);
+        t.colors.sidebar_primary_foreground = color(0xffffff);
+        t.colors.sidebar_border = color(0x393c41);
     });
 }
 
@@ -171,7 +186,8 @@ pub(crate) struct Workspace {
     reference_grid: bool,
     sheet_texture: Option<(std::path::PathBuf, Arc<gpui_kit::RenderImage>, u32, u32)>,
     assistant_width: f32,
-    resizing: bool,
+    resizing: Option<(f32, f32)>,
+    assistant_visible: bool,
     pad: crate::sketch_model::Pad,
     editor: Option<editor_ui::Editor>,
     sketch_focus: gpui_kit::FocusHandle,
@@ -279,8 +295,9 @@ impl Workspace {
             paper: Camera::new(Angle::Front),
             reference_grid: false,
             sheet_texture: None,
-            assistant_width: 346.,
-            resizing: false,
+            assistant_width: 328.,
+            resizing: None,
+            assistant_visible: true,
             pad: crate::sketch_model::Pad::default(),
             editor: None,
             sketch_focus: cx.focus_handle(),
@@ -1025,9 +1042,9 @@ impl Workspace {
         {
             gpui_kit::component::TitleBar::new()
                 .w_full()
-                .h(px(54.))
+                .h(px(52.))
                 .pl_0()
-                .bg(cx.theme().background)
+                .bg(cx.theme().muted)
                 .border_color(cx.theme().border)
                 .child(content)
                 .into_any_element()
@@ -1042,6 +1059,181 @@ impl Workspace {
                 .child(content)
                 .into_any_element()
         }
+    }
+
+    fn rail_button(
+        id: &'static str,
+        icon: IconName,
+        label: &'static str,
+        selected: bool,
+        cx: &gpui_kit::App,
+    ) -> Button {
+        let theme = cx.theme();
+        Button::new(id)
+            .custom(
+                ButtonCustomVariant::new(cx)
+                    .foreground(theme.sidebar_foreground)
+                    .hover(theme.sidebar_accent)
+                    .active(theme.sidebar_primary),
+            )
+            .rounded(ButtonRounded::Large)
+            .size_10()
+            .icon(icon)
+            .tooltip(label)
+            .accessibility_label(label)
+            .selected(selected)
+    }
+
+    fn navigate(&mut self, surface: Surface, cx: &mut Context<Self>) {
+        if self.editor.is_some() || self.surface == surface {
+            return;
+        }
+        if surface == Surface::Sketch {
+            if !self.busy && self.draft.is_none() {
+                self.enter_sketch(cx);
+            }
+            return;
+        }
+        if surface == Surface::Sheet && self.current().is_none() {
+            return;
+        }
+        self.playback = false;
+        self.playback_id += 1;
+        self.surface = surface;
+        self.transition += 1;
+        if surface == Surface::Solid {
+            self.request_frame(cx);
+        }
+        cx.notify();
+    }
+
+    fn panel_required(&self) -> bool {
+        self.busy
+            || self.draft.is_some()
+            || (self.surface == Surface::Sketch && self.pad.pending.is_some())
+    }
+
+    fn toggle_assistant(&mut self, cx: &mut Context<Self>) {
+        if self.panel_required() {
+            return;
+        }
+        self.assistant_visible = !self.assistant_visible;
+        self.resizing = None;
+        cx.notify();
+    }
+
+    fn command_toggle_assistant(
+        &mut self,
+        _: &ToggleAssistant,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.toggle_assistant(cx);
+    }
+
+    fn navigation_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let editing = self.editor.is_some();
+        let mut routes = div().flex().flex_col().items_center().gap_2();
+        for (id, icon, label, surface) in [
+            ("nav-model", IconName::Box, "三维模型", Surface::Solid),
+            ("nav-sketch", IconName::Pencil, "二维草图", Surface::Sketch),
+            ("nav-sheet", IconName::FileText, "工程图", Surface::Sheet),
+        ] {
+            let selected = self.surface == surface && !editing;
+            let disabled = editing
+                || (surface == Surface::Sketch && (self.busy || self.draft.is_some()))
+                || (surface == Surface::Sheet && self.current().is_none());
+            routes = routes.child(
+                Self::rail_button(id, icon, label, selected, cx)
+                    .aria_selected(selected)
+                    .disabled(disabled)
+                    .on_click(cx.listener(move |this, _, _, cx| this.navigate(surface, cx))),
+            );
+        }
+        div()
+            .w(px(RAIL_WIDTH))
+            .h_full()
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .items_center()
+            .rounded(cx.theme().radius_2xl())
+            .bg(cx.theme().sidebar)
+            .py_3()
+            .gap_3()
+            .child(
+                img(self.logo.clone())
+                    .size_9()
+                    .object_fit(ObjectFit::Contain),
+            )
+            .child(div().w_8().h(px(1.)).bg(cx.theme().sidebar_border))
+            .child(routes)
+            .child(
+                Self::rail_button(
+                    "nav-assistant",
+                    IconName::Sparkles,
+                    "显示或隐藏工具与助手 (Ctrl+B)",
+                    (self.assistant_visible || self.panel_required()) && !editing,
+                    cx,
+                )
+                .disabled(editing || self.panel_required())
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_assistant(cx))),
+            )
+            .child(
+                Self::rail_button(
+                    "nav-parameters",
+                    IconName::SlidersHorizontal,
+                    "模型参数",
+                    editing,
+                    cx,
+                )
+                .disabled(editing || self.busy || self.current().is_none())
+                .on_click(cx.listener(|this, _, win, cx| this.show_editor(win, cx))),
+            )
+            .child(div().flex_1())
+            .child(div().w_8().h(px(1.)).bg(cx.theme().sidebar_border))
+            .child(
+                Self::rail_button("nav-settings", IconName::Settings, "Agent 设置", false, cx)
+                    .disabled(self.busy || editing)
+                    .on_click(cx.listener(|this, _, win, cx| this.open_settings(win, cx))),
+            )
+    }
+
+    fn workbench_body(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let rail = self.navigation_rail(cx);
+        let content = if self.surface == Surface::Sketch {
+            self.sketch_workspace(cx).into_any_element()
+        } else {
+            self.viewport(cx).into_any_element()
+        };
+        let panel = (self.assistant_visible || self.panel_required()).then(|| {
+            if self.surface == Surface::Sketch {
+                self.sketch_assistant(cx).into_any_element()
+            } else {
+                self.assistant(cx).into_any_element()
+            }
+        });
+        div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .p_2()
+            .gap_2()
+            .child(rail)
+            .when_some(panel, |v, panel| v.child(panel).child(self.sash(cx)))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .rounded(cx.theme().radius_2xl())
+                    .border_1()
+                    .border_color(cx.theme().border)
+                    .bg(cx.theme().background)
+                    .child(content),
+            )
     }
 
     fn header(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1066,16 +1258,10 @@ impl Workspace {
                     .min_w_0()
                     .gap_3()
                     .child(
-                        img(self.logo.clone())
-                            .size_8()
-                            .flex_shrink_0()
-                            .object_fit(ObjectFit::Contain),
-                    )
-                    .child(
                         div()
                             .flex_shrink_0()
                             .font_semibold()
-                            .text_lg()
+                            .text_base()
                             .child("Drawing"),
                     )
                     .child(div().text_color(cx.theme().muted_foreground).child("/"))
@@ -1124,14 +1310,6 @@ impl Workspace {
                             .on_click(cx.listener(|this, _, _, cx| this.save_project(cx))),
                     )
                     .child(
-                        Button::new("adjust")
-                            .ghost()
-                            .icon(IconName::SlidersHorizontal)
-                            .label("参数")
-                            .disabled(self.busy || self.current().is_none())
-                            .on_click(cx.listener(|this, _, win, cx| this.show_editor(win, cx))),
-                    )
-                    .child(
                         Button::new("batch")
                             .ghost()
                             .icon(IconName::Files)
@@ -1164,27 +1342,44 @@ impl Workspace {
         let disabled = self.busy || self.service.is_err();
         let mut content = div().flex().flex_col().gap_3();
         if self.current().is_none() {
-            content=content.child(div().flex().flex_col().gap_2().p_3().rounded_md().bg(cx.theme().muted)
-                .child(div().font_semibold().child("设计工作区"))
-                .child(div().text_sm().text_color(cx.theme().muted_foreground).child(if self.agent.enabled{"输入设计目标、关键尺寸或添加参考图片，生成可审核的 CAD 草案。"}else{"连接 Agent 后即可使用文字和图片建模；也可手动绘制草图或打开已有工程。"})));
+            content = content.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .px_1()
+                    .py_2()
+                    .child(div().font_semibold().child("新建项目"))
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(if self.agent.enabled {
+                                "描述零件，或添加参考图。"
+                            } else {
+                                "连接 Agent 开始设计，或直接绘制草图。"
+                            }),
+                    ),
+            );
         }
         if let Some(model) = self.current() {
             let mut list = div()
                 .flex()
                 .flex_col()
-                .gap_2()
-                .p_3()
-                .rounded_md()
-                .border_1()
+                .gap_1()
+                .pb_3()
+                .border_b_1()
                 .border_color(cx.theme().border)
                 .child(
                     div()
                         .flex()
                         .items_center()
+                        .justify_between()
                         .gap_2()
-                        .font_semibold()
-                        .child(Icon::new(IconName::Layers).text_color(cx.theme().primary))
-                        .child(model.title().to_string()),
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground)
+                        .child("零件清单")
+                        .child(format!("{} 种", model.parts().len())),
                 )
                 .child(
                     div()
@@ -1198,27 +1393,54 @@ impl Workspace {
                     .and_then(|s| u32::from_str_radix(s.trim_start_matches('#'), 16).ok())
                     .map(|rgb| gpui_kit::rgb(rgb).into())
                     .unwrap_or(cx.theme().primary);
+                let part_id = model.document.info["bom"][i]["id"].clone();
+                let instances = model.document.project["model"]["instances"].as_array();
+                let first = instances.and_then(|v| v.iter().position(|it| it["part"] == part_id));
+                let selected = self
+                    .camera
+                    .picked
+                    .and_then(|ix| instances.and_then(|v| v.get(ix)))
+                    .is_some_and(|it| it["part"] == part_id);
                 list = list.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap_2()
-                        .text_sm()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .min_w_0()
-                                .child(Icon::new(IconName::Box).text_color(color))
-                                .child(div().truncate().child(name.clone())),
-                        )
-                        .child(
-                            div()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(qty.clone()),
-                        ),
+                    Button::new(format!(
+                        "bom-part-{}",
+                        part_id.as_str().unwrap_or("unknown")
+                    ))
+                    .ghost()
+                    .w_full()
+                    .h_8()
+                    .selected(selected)
+                    .aria_selected(selected)
+                    .accessibility_label(format!("{}，数量 {}", name, qty))
+                    .tooltip("定位此种零件的首个实例")
+                    .disabled(first.is_none() || self.surface != Surface::Solid)
+                    .child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(Icon::new(IconName::Box).text_color(color))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_sm()
+                                    .child(name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(qty.clone()),
+                            ),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.camera.picked = if selected { None } else { first };
+                        this.request_frame(cx);
+                        cx.notify();
+                    })),
                 );
             }
             content = content.child(list);
@@ -1359,13 +1581,12 @@ impl Workspace {
             div()
         };
         div()
-            .w_96()
+            .w(px(self.assistant_width))
             .flex_shrink_0()
             .flex()
             .flex_col()
             .min_h_0()
-            .border_r_1()
-            .border_color(cx.theme().border)
+            .bg(cx.theme().muted)
             .child(
                 div()
                     .flex()
@@ -1381,8 +1602,7 @@ impl Workspace {
                             .items_center()
                             .gap_2()
                             .font_semibold()
-                            .child(Icon::new(IconName::Sparkles).text_color(cx.theme().primary))
-                            .child("设计助手"),
+                            .child("设计工作区"),
                     )
                     .child(
                         div()
@@ -1400,16 +1620,6 @@ impl Workspace {
                                     } else {
                                         "未连接".into()
                                     }),
-                            )
-                            .child(
-                                Button::new("settings")
-                                    .ghost()
-                                    .icon(IconName::Settings)
-                                    .tooltip("设计助手设置")
-                                    .disabled(self.busy)
-                                    .on_click(
-                                        cx.listener(|this, _, win, cx| this.open_settings(win, cx)),
-                                    ),
                             ),
                     ),
             )
@@ -1432,7 +1642,7 @@ impl Workspace {
                         .gap_2()
                         .p_3()
                         .rounded_lg()
-                        .bg(cx.theme().muted)
+                        .bg(cx.theme().background)
                         .border_1()
                         .border_color(cx.theme().border)
                         .when_some(self.agent.image.as_ref(), |v, r| {
@@ -1589,6 +1799,7 @@ impl Workspace {
     }
 
     fn sash(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let border = cx.theme().border;
         div()
             .id("assistant-divider")
             .relative()
@@ -1596,24 +1807,29 @@ impl Workspace {
             .h_full()
             .flex_shrink_0()
             .cursor_col_resize()
-            .hover(|v| v.bg(gpui_kit::rgb(0xdde3ee)))
+            .hover(move |v| v.bg(border))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, _, _, _| this.resizing = true),
+                cx.listener(|this, e, _, _| {
+                    this.resizing = Some((f32::from(e.position.x), this.assistant_width))
+                }),
             )
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _, _, _| this.resizing = false),
+                cx.listener(|this, _, _, _| this.resizing = None),
             )
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|this, _, _, _| this.resizing = false),
+                cx.listener(|this, _, _, _| this.resizing = None),
             )
     }
 
     fn track_sash(&mut self, e: &gpui_kit::MouseMoveEvent, cx: &mut Context<Self>) {
-        if self.resizing && e.pressed_button == Some(MouseButton::Left) {
-            self.assistant_width = f32::from(e.position.x).clamp(315., 480.);
+        if let Some((origin, width)) = self.resizing
+            && e.pressed_button == Some(MouseButton::Left)
+        {
+            self.assistant_width =
+                (width + f32::from(e.position.x) - origin).clamp(ASSISTANT_MIN, ASSISTANT_MAX);
             cx.notify();
         }
     }
@@ -1773,6 +1989,8 @@ impl Workspace {
                                 .disabled(self.service.is_err())
                                 .on_click(cx.listener(|this, _, win, cx| {
                                     if this.agent.enabled {
+                                        this.assistant_visible = true;
+                                        cx.notify();
                                         this.composer.update(cx, |s, cx| s.focus(win, cx));
                                     } else {
                                         this.open_settings(win, cx);
@@ -1872,12 +2090,12 @@ impl Workspace {
         let viewport_bounds = self.viewport_bounds.clone();
         let show_grid = self.reference_grid && !sheet;
         let stage_background = if sheet {
-            gpui_kit::rgb(0xe6ebf2).into()
+            cx.theme().muted.into()
         } else {
             gpui_kit::linear_gradient(
                 180.,
-                gpui_kit::linear_color_stop(gpui_kit::rgb(0xf8fbff), 0.),
-                gpui_kit::linear_color_stop(gpui_kit::rgb(0xe5ecf6), 1.),
+                gpui_kit::linear_color_stop(cx.theme().background, 0.),
+                gpui_kit::linear_color_stop(cx.theme().muted, 1.),
             )
         };
         let grid = gpui_kit::canvas(
@@ -1888,7 +2106,7 @@ impl Workspace {
                 if !show_grid {
                     return;
                 }
-                let dot = gpui_kit::rgba(0x8196b454);
+                let dot = gpui_kit::rgba(0x81899138);
                 let w = f32::from(bounds.size.width);
                 let h = f32::from(bounds.size.height);
                 for i in 0..(w / 32.) as u32 {
@@ -2054,6 +2272,7 @@ impl Workspace {
             });
         let mut controls = div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap_2()
             .text_sm()
@@ -2120,46 +2339,15 @@ impl Workspace {
                         div()
                             .flex()
                             .items_center()
-                            .gap_1()
-                            .child(
-                                Button::new("sketch")
-                                    .ghost()
-                                    .icon(IconName::Pencil)
-                                    .label("草图")
-                                    .disabled(self.busy || self.draft.is_some())
-                                    .on_click(cx.listener(|this, _, _, cx| this.enter_sketch(cx))),
-                            )
-                            .child(
-                                Button::new("solid")
-                                    .ghost()
-                                    .icon(IconName::Box)
-                                    .label("三维模型")
-                                    .selected(!sheet)
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        if this.surface != Surface::Solid {
-                                            this.surface = Surface::Solid;
-                                            this.transition += 1;
-                                            this.request_frame(cx);
-                                            cx.notify();
-                                        }
-                                    })),
-                            )
-                            .child(
-                                Button::new("sheet")
-                                    .ghost()
-                                    .icon(IconName::FileText)
-                                    .label("工程图")
-                                    .disabled(model.is_none())
-                                    .selected(sheet)
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        if this.surface != Surface::Sheet {
-                                            this.playback = false;
-                                            this.surface = Surface::Sheet;
-                                            this.transition += 1;
-                                            cx.notify();
-                                        }
-                                    })),
-                            ),
+                            .gap_2()
+                            .px_2()
+                            .font_semibold()
+                            .child(Icon::new(if sheet {
+                                IconName::FileText
+                            } else {
+                                IconName::Box
+                            }))
+                            .child(if sheet { "工程图" } else { "三维模型" }),
                     )
                     .child(views),
             )
@@ -2287,56 +2475,60 @@ impl Render for Workspace {
                 .size_full()
                 .flex()
                 .flex_col()
-                .bg(cx.theme().background)
+                .bg(cx.theme().muted)
                 .text_color(cx.theme().foreground)
                 .id("drawing-editor")
-                .child(self.editor_panel(cx));
-        }
-        if self.surface == Surface::Sketch {
-            return div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .bg(cx.theme().background)
-                .text_color(cx.theme().foreground)
-                .id("drawing-sketch-workbench")
-                .key_context("DrawingWorkbench")
-                .on_action(cx.listener(Self::command_new))
-                .on_action(cx.listener(Self::command_open))
-                .on_action(cx.listener(Self::command_save))
-                .child(self.sketch_header(cx))
+                .child(Self::workbench_chrome(
+                    div()
+                        .h_full()
+                        .flex()
+                        .items_center()
+                        .pl_4()
+                        .font_semibold()
+                        .child("Drawing / 模型参数"),
+                    cx,
+                ))
                 .child(
                     div()
                         .flex()
                         .flex_1()
                         .min_h_0()
-                        .child(self.sketch_assistant(cx))
-                        .child(self.sash(cx))
-                        .child(self.sketch_workspace(cx)),
-                )
-                .on_mouse_move(cx.listener(|this, e, _, cx| this.track_sash(e, cx)));
+                        .p_2()
+                        .gap_2()
+                        .child(self.navigation_rail(cx))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_1()
+                                .min_h_0()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .rounded(cx.theme().radius_2xl())
+                                .border_1()
+                                .border_color(cx.theme().border)
+                                .child(self.editor_panel(cx)),
+                        ),
+                );
         }
+        let header = if self.surface == Surface::Sketch {
+            self.sketch_header(cx).into_any_element()
+        } else {
+            self.header(cx).into_any_element()
+        };
         div()
             .size_full()
             .flex()
             .flex_col()
-            .bg(cx.theme().background)
+            .bg(cx.theme().muted)
             .text_color(cx.theme().foreground)
             .id("drawing-workbench")
             .key_context("DrawingWorkbench")
             .on_action(cx.listener(Self::command_new))
             .on_action(cx.listener(Self::command_open))
             .on_action(cx.listener(Self::command_save))
-            .child(self.header(cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .child(self.assistant(cx))
-                    .child(self.sash(cx))
-                    .child(self.viewport(cx)),
-            )
+            .on_action(cx.listener(Self::command_toggle_assistant))
+            .child(header)
+            .child(self.workbench_body(cx))
             .on_mouse_move(cx.listener(|this, e, _, cx| this.track_sash(e, cx)))
     }
 }
