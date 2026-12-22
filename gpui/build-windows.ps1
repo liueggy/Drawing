@@ -29,6 +29,8 @@ try {
     & cmd.exe /d /c $line
     if ($LASTEXITCODE -ne 0) {throw 'GPUI build failed.'}
     $exe=Join-Path $PSScriptRoot 'target\release\drawing-gpui.exe'
+    & node.exe scripts/brand-gpui-windows.mjs $exe
+    if ($LASTEXITCODE -ne 0) {throw 'Windows application icon embedding failed.'}
     $test=Start-Process -FilePath $exe -ArgumentList '--self-test' -WindowStyle Hidden -PassThru -Wait
     if ($test.ExitCode -ne 0) {throw 'The GPUI adapter failed CAD self-test.'}
     $test=Start-Process -FilePath $exe -ArgumentList '--production-self-test' -WindowStyle Hidden -PassThru -Wait
