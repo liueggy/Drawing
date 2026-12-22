@@ -279,7 +279,8 @@ impl Workspace {
             paper: Camera::new(Angle::Front),
             reference_grid: false,
             sheet_texture: None,
-            assistant_width: 346.,
+            // Keep the original model sidebar width, shared by sketch and model.
+            assistant_width: 384.,
             resizing: false,
             pad: crate::sketch_model::Pad::default(),
             editor: None,
@@ -1359,7 +1360,7 @@ impl Workspace {
             div()
         };
         div()
-            .w_96()
+            .w(px(self.assistant_width))
             .flex_shrink_0()
             .flex()
             .flex_col()
