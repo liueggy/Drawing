@@ -1200,7 +1200,7 @@ impl Workspace {
     }
 
     fn workbench_body(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let rail = self.navigation_rail(cx);
+        let rail = self.navigation_rail(cx).into_any_element();
         let content = if self.surface == Surface::Sketch {
             self.sketch_workspace(cx).into_any_element()
         } else {
@@ -1810,7 +1810,7 @@ impl Workspace {
             .hover(move |v| v.bg(border))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, e, _, _| {
+                cx.listener(|this, e: &gpui_kit::MouseDownEvent, _, _| {
                     this.resizing = Some((f32::from(e.position.x), this.assistant_width))
                 }),
             )
