@@ -37,7 +37,7 @@ pub(crate) fn bind_commands(cx: &mut gpui_kit::App) {
         gpui_kit::KeyBinding::new("ctrl-n", NewProject, Some("DrawingWorkbench")),
         gpui_kit::KeyBinding::new("ctrl-o", OpenProject, Some("DrawingWorkbench")),
         gpui_kit::KeyBinding::new("ctrl-s", SaveProject, Some("DrawingWorkbench")),
-        gpui_kit::KeyBinding::new("ctrl-b", ToggleAssistant, Some("DrawingWorkbench")),
+        gpui_kit::KeyBinding::new("ctrl-shift-b", ToggleAssistant, Some("DrawingWorkbench")),
     ]);
 }
 
@@ -1172,7 +1172,7 @@ impl Workspace {
                 Self::rail_button(
                     "nav-assistant",
                     IconName::Sparkles,
-                    "显示或隐藏工具与助手 (Ctrl+B)",
+                    "显示或隐藏工具与助手 (Ctrl+Shift+B)",
                     (self.assistant_visible || self.panel_required()) && !editing,
                     cx,
                 )

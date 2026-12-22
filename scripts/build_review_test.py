@@ -197,11 +197,18 @@ def check(browser, name, folder):
     # Undo restores the geometry, not necessarily the active review view.
     # Explicitly return to the sketch and wait for its hit-test geometry.
     q("#sketchTab").click()
-    ring_locator = q('#sketch circle[data-idx="1"]').first
-    expect(ring_locator).to_be_visible()
-    ring = ring_locator.bounding_box()
-    assert ring is not None, "Sketch ring has no clickable bounds after returning to sketch"
-    page.mouse.click(ring['x']+ring['width']/2,ring['y'])
+    # The SVG is repainted on pointer movement and ResizeObserver callbacks.
+    # Resolve and hit-test its transparent selection ring in the same frame;
+    # a separate bounding_box call can race a replaced SVG node.
+    ring = page.wait_for_function("""() => {
+        const node = document.querySelector('#sketch circle[data-idx="1"]:not([data-grip])');
+        if (!node) return false;
+        const r = node.getBoundingClientRect();
+        const x = r.x + r.width / 2, y = r.y;
+        const hit = document.elementFromPoint(x, y);
+        return r.width > 0 && r.height > 0 && hit === node ? {x, y} : false;
+    }""", timeout=8000).json_value()
+    page.mouse.click(ring['x'], ring['y'])
     expect(q("#selectedBore")).to_be_visible()
     q("#selectedBore").click()
     q("#sketchPrompt").press("Enter")
