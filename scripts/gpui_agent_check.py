@@ -47,11 +47,11 @@ def run_worker(runtime,request,path,ok=True):
     p=subprocess.run([str(node),str(runtime/"worker.cjs")],cwd=path,input=json.dumps(request,ensure_ascii=False).encode(),stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,timeout=100)
     if not ok:
         assert p.returncode!=0
-        error=(path/"error").read_text()
+        error=(path/"error").read_text(encoding="utf-8")
         assert "sentinel" not in error and "DO NOT ECHO" not in error
         return error
-    assert p.returncode==0, (path/"error").read_text() if (path/"error").exists() else p.stderr.decode(errors="replace")
-    return json.loads((path/"card.json").read_text()) if (path/"card.json").exists() else json.loads((path/"model.report.json").read_text())
+    assert p.returncode==0, (path/"error").read_text(encoding="utf-8") if (path/"error").exists() else p.stderr.decode("utf-8",errors="replace")
+    return json.loads((path/"card.json").read_text(encoding="utf-8")) if (path/"card.json").exists() else json.loads((path/"model.report.json").read_text(encoding="utf-8"))
 def verify(runtime,exe=None):
     with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server,tempfile.TemporaryDirectory() as temp:
         t=Path(temp);threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -72,7 +72,7 @@ def verify(runtime,exe=None):
         assert report["size"]==[100,60,8] and len(report["holes"])==2
         for name in ["model.step","model.stl","model.dxf","model.drawingcad"]:
             assert (t/"build"/name).stat().st_size>100
-        project=(t/"build"/"model.drawingcad").read_text()
+        project=(t/"build"/"model.drawingcad").read_text(encoding="utf-8")
         assert "sentinel" not in project and "data:image" not in project
         if exe:
             photo=t/"reference.png";photo.write_bytes(pic)
@@ -86,7 +86,7 @@ if __name__=="__main__":
         portfile=Path(sys.argv[2]).resolve()
         (portfile.parent/"mock-reference.png").write_bytes(valid_png())
         with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server:
-            portfile.write_text(str(server.server_port))
+            portfile.write_text(str(server.server_port),encoding="utf-8")
             server.serve_forever()
     else:
         verify(Path(sys.argv[1]).resolve(),Path(sys.argv[2]).resolve() if len(sys.argv)>2 else None)
